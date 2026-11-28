@@ -37,12 +37,12 @@ tradfi = []
 if info:
     for s in info["symbols"]:
         tipo = s.get("underlyingType", ""); sub = s.get("underlyingSubType", [])
-        if s.get("contractType") == "PERPETUAL" and (tipo not in ("COIN",) or any("tradfi" in str(x).lower() for x in sub)):
+        if s.get("contractType") == "TRADIFI_PERPETUAL" or any("tradfi" in str(x).lower() for x in sub):
             tradfi.append(dict(symbol=s["symbol"], tipo=tipo, sub=sub, estado=s.get("status"),
                                inicio=s.get("onboardDate")))
     print("contratos no cripto:", len(tradfi))
-    for x in tradfi:
-        print("  ", x)
+    with open(os.path.join(OUT, "tradfi.json"), "w") as f:
+        json.dump(tradfi, f)
 
 # 2) lista de símbolos con velas en data.binance.vision (por si exchangeInfo no anduvo)
 simbolos = set()
@@ -66,7 +66,11 @@ with open(os.path.join(OUT, "simbolos_vision.json"), "w") as f:
     json.dump(sorted(simbolos), f)
 
 # 3) velas de 1 hora de los contratos tradicionales
-elegidos = [x["symbol"] for x in tradfi] or [s for s in ("XAUUSDT", "XAGUSDT") if s in simbolos]
+# una muestra representativa: materias primas, índices (ETF) y las acciones más grandes
+MUESTRA = ["XAUUSDT", "XAGUSDT", "XPTUSDT", "CLUSDT", "BZUSDT", "COPPERUSDT", "NATGASUSDT", "SPYUSDT", "QQQUSDT",
+           "IWMUSDT", "NVDAUSDT", "TSLAUSDT", "AAPLUSDT", "MSFTUSDT", "AMZNUSDT", "METAUSDT", "GOOGLUSDT", "AMDUSDT",
+           "MSTRUSDT", "COINUSDT", "PLTRUSDT", "TSMUSDT"]
+elegidos = [s for s in MUESTRA if s in simbolos or any(x["symbol"] == s for x in tradfi)]
 hoy = datetime.now(timezone.utc)
 for sym in elegidos:
     filas = []

@@ -1,0 +1,26 @@
+# Baja la lista de contratos de mercados tradicionales de Binance Futuros y sus velas de 1 hora, y los guarda en la
+# rama "datos-tradfi" (para simular estrategias sin depender de la red del entorno de desarrollo).
+name: Datos de mercados tradicionales
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  datos:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Bajar datos
+        run: mkdir -p datos_tradfi && python herramientas/datos_tradfi.py datos_tradfi | tee datos_tradfi/registro.txt
+      - name: Guardar en la rama datos-tradfi
+        run: |
+          cd datos_tradfi
+          git init -q && git checkout -q -b datos-tradfi && git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "datos $GITHUB_RUN_ID"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" datos-tradfi

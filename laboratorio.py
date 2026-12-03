@@ -382,7 +382,7 @@ def guardar_candidata(d, res, ultima_vela=None, compartida=None):
     alertas.agregar(f"candidata_{out['id']}", "candidata", t("Nueva estrategia en observación: {e}", e=out["nombre"]), t(
         "Aprobó el examen final: en los últimos 12 meses, que no miró al buscarla, ganó {pf} veces lo que perdió en {n} "
         "operaciones. Ahora queda 3 meses en observación, sin dinero: si le va al menos tan bien como Breakout y Resorte "
-        "de tendencia, entra sola al piloto automático. Mirala en Estrategias → Laboratorio.", pf=num(v["pf"]),
+        "de tendencia, entra sola al piloto automático. Mirala en Configuración, en Laboratorio de estrategias.", pf=num(v["pf"]),
         n=v["ops"]), {"estrategia": out["id"]})
     return out
 
@@ -650,7 +650,7 @@ def compartir(Ds, log=print, intercambio=None):
                         t("{n} estrategias de otros bots en observación", n=len(agregadas)), t(
             "Llegaron de otros bots del catálogo compartido y aprobaron acá el mismo examen, con los datos de este "
             "servidor. Siguen la observación desde el día en que empezó en el bot que las encontró, sin dinero. Mirá "
-            "Estrategias → Laboratorio."), {})
+            "Configuración, en Laboratorio de estrategias."), {})
     log(f"catálogo compartido: {len(catalogo)} estrategias, {examinadas} examinadas acá, {len(agregadas)} aprobaron, "
         f"{rechazadas} no; se publicaron {len(enviar)} propias")
     return agregadas

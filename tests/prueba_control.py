@@ -68,7 +68,7 @@ try:
         qa.processEvents(); time.sleep(0.1)
     assert w.datos and not w.error, w.error
     if CAPTURAS:
-        w.resize(1280, 820); w.show()
+        w.resize(1720, 820); w.show()
     for i in range(8):
         w.ir_a(i)
         w.pintado = -1; w._pintar(); qa.processEvents()

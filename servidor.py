@@ -405,6 +405,27 @@ class Servicio:
             PT.guardar_ajustes(capital=caps); PT.configurar_modo(K.MODO)
             PT.log(t("Capital de {m} cambiado a {v} USDT desde la app de control.", m=t(K.NOMBRE_MODO[K.MODO]), v=valor))
             self.bot.revisar_ahora(); return "ok"
+        if a == "cerrar_posicion":
+            key = str(d.get("posicion") or "")
+            if not (PT.load_state()["sleeves"].get(key) or {}).get("pos"):
+                raise ValueError(t("Esa posición ya no está abierta."))
+            corriendo = self.bot.corriendo()
+            self.bot.detener()  # que el bot no guarde su estado encima mientras se cierra
+            try:
+                st = PT.load_state()
+                if K.MODO == "simulado":
+                    pnl = PT.cerrar_simulada(PT.exchange(), st, key)
+                else:
+                    import claves as CL
+                    import live as LV
+                    br = getattr(self.bot, "broker", None)
+                    if br is None or getattr(br, "modo", None) != K.MODO:
+                        br = LV.Broker(K.MODO, *CL.cargar(K.MODO))
+                    pnl = LV.cerrar_una(br, st, key)
+            finally:
+                if corriendo:
+                    self.bot.iniciar()
+            return t("Posición cerrada: {r} USDT.", r=f"{pnl:+,.2f}")
         if a == "reanudar":
             st = PT.load_state()
             if not st.get("frenado"):

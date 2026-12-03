@@ -171,6 +171,24 @@ def prueba_binance(semilla, auto=False):
             assert len(abiertos) == sum(1 for v in st["sleeves"].values() if v["pos"]), (k, "stops huérfanos")
             avisados += AV.nuevos(SV.eventos_operaciones("."), vistos)
         assert any("ajuste entre velas" in m for m in logs), "nunca movió un stop entre velas"
+        # botón "Cerrar ahora": cierra solo esa posición y cancela solo su stop
+        abiertas = [kk for kk, v in st["sleeves"].items() if v["pos"]]
+        if abiertas:
+            kk = abiertas[0]
+            p = dict(st["sleeves"][kk]["pos"])
+            sym = K.SYMBOLS[kk.split("_", 1)[0]]
+            antes = fake.pos.get((sym, p["side"]), 0)
+            L.cerrar_una(br, st, kk)
+            assert st["sleeves"][kk]["pos"] is None
+            assert abs(fake.pos.get((sym, p["side"]), 0) - (antes - p["q"])) < 1e-6
+            assert fake.orders[p["stop_id"]]["status"] != "open", "quedó el stop de la posición cerrada"
+            otras = [v for v in st["sleeves"].values() if v["pos"]]
+            assert all(fake.orders[v["pos"]["stop_id"]]["status"] == "open" for v in otras), "canceló stops de otras"
+            try:
+                L.cerrar_una(br, st, kk)
+                raise AssertionError("cerró dos veces la misma posición")
+            except ValueError:
+                pass
         n = L.cerrar_todo(br, st)
         assert not {k: v for k, v in fake.pos.items() if v > 1e-9}
         avisados += AV.nuevos(SV.eventos_operaciones("."), vistos)
@@ -343,8 +361,36 @@ def prueba_curva_resultado():
     assert AV.ventana_resultado(todos, 30 * 86400)[:2] == (0, 99 * 3600)  # historia más corta: toda
 
 
+def prueba_cerrar_simulada():
+    """Modo simulado: "Cerrar ahora" cierra la posición al precio actual y la anota como cierre manual."""
+    import paper_trader as PT
+    log, csv = PT.log, PT.append_csv
+    anotadas = []
+    PT.log, PT.append_csv = (lambda *a, **k: None), (lambda f, filas, cols: anotadas.extend(filas))
+    guardar = PT.save_state
+    PT.save_state = lambda st: None
+    try:
+        st = dict(sleeves={"BTC_BREAKOUT": dict(equity=100.0, pending=None,
+                                                pos=dict(side="short", e=100.0, stop=104.0, atr0=1.0, q=1.0, t=0))})
+
+        class Ex:
+            def fetch_ticker(self, sym):
+                return {"last": 95.0}
+        pnl = PT.cerrar_simulada(Ex(), st, "BTC_BREAKOUT")
+        assert 4.5 < pnl < 5.0, pnl  # vendió a 100, recompra a 95 menos comisiones
+        assert st["sleeves"]["BTC_BREAKOUT"]["pos"] is None and anotadas[0]["motivo"] == "cierre_manual"
+        try:
+            PT.cerrar_simulada(Ex(), st, "BTC_BREAKOUT")
+            raise AssertionError("cerró dos veces")
+        except ValueError:
+            pass
+    finally:
+        PT.log, PT.append_csv, PT.save_state = log, csv, guardar
+
+
 def prueba_reglas():
     prueba_breakeven()
+    prueba_cerrar_simulada()
     prueba_curva_resultado()
     prueba_tope_aportado()
     prueba_stop_10min()

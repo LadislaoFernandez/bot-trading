@@ -432,6 +432,29 @@ def revisar_stops_5m(ex, st):
             st["control_5m"][asset] = velas[-1][0] + 300000
 
 
+def cerrar_simulada(ex, st, key):
+    """Modo simulado: cierra la posición de esa parte al precio actual (botón "Cerrar ahora" de la app)."""
+    ss = st["sleeves"].get(key) or {}
+    p = ss.get("pos")
+    if not p:
+        raise ValueError(t("Esa posición ya no está abierta."))
+    precio = ex.fetch_ticker(K.SYMBOLS[key.split("_", 1)[0]])["last"]
+    sl = Sleeve(key.split("_", 1)[1], K.RISK_PER_TRADE, K.MAX_LEVERAGE, K.FEE, K.SLIPPAGE, ss["equity"], p, None)
+    sl.close(precio, now_ms(), "cierre_manual")
+    pnl = 0.0
+    for tr in sl.closed:
+        pnl += tr["pnl"]
+        trc = dict(tr, posicion=key, entrada_t=fmt_t(tr["entrada_t"]), salida_t=fmt_t(tr["salida_t"]))
+        append_csv(K.TRADES_FILE, [trc], ["posicion", "side", "entrada_t", "salida_t", "entrada", "salida", "cantidad",
+                                          "pnl", "motivo", "capital"])
+        log(t("{k}: cerrada a mano desde la aplicación a {p} ({r} USDT).", k=key, p=_pr(tr["salida"]),
+              r=num(tr["pnl"], 2, True)))
+    sumar_ordenes(st, dict(ordenes=sl.ordenes, comision=sl.comisiones))
+    ss.update(equity=sl.equity, pos=None, pending=None)
+    save_state(st)
+    return pnl
+
+
 def mover_stops(st, precio_de, mover):
     """Ajuste de 10 minutos: con el último precio y el ATR de la última vela de 1h cerrada, sube (o baja, en ventas)
     los stops con las reglas de siempre. mover(clave, posición, stop nuevo) aplica el cambio (en vivo, en Binance) y

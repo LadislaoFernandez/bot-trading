@@ -1288,9 +1288,11 @@ class ControlApp(App):
     def _accion(self, nombre, ok="", **datos):
         def tarea():
             try:
-                self.cliente.accion(nombre, **datos)
+                r = self.cliente.accion(nombre, **datos)
                 if ok:
                     self._avisar("Servidor", ok)
+                elif isinstance(r, str) and r not in ("", "ok"):  # el servidor contó el resultado
+                    self._avisar("Servidor", r)
                 self.datos = self.cliente.estado()
             except (C.ErrorConexion, C.ErrorServidor) as e:
                 self._avisar("Servidor", str(e))
@@ -1478,6 +1480,11 @@ class ControlApp(App):
             st = -f["riesgo"] if f.get("riesgo") is not None else None
             t.add_widget(cuadros((("Entrada", px(f["entrada"])), ("Precio actual", px(f.get("precio"))),
                                   ("Stop", px(f["stop"])), ("Si toca el stop", usd(st, 2, True), color(st)))))
+            clave, nombre = f"{f['activo']}_{f['clave']}", f"{f['activo']} · {f['estrategia']}"
+            t.add_widget(Boton("Cerrar ahora", lambda c=clave, n=nombre, r=pnl: preguntar(
+                "Cerrar ahora", f"¿Cerrar ya la posición de {n} a precio de mercado? Hoy va {usd(r, 2, True)}. El bot sigue "
+                                "funcionando y puede volver a entrar con la próxima señal.", "Cerrar ahora",
+                lambda: self._accion("cerrar_posicion", posicion=c)), col=ROJO))
             caja.add_widget(t)
         if libres:
             seccion(caja, f"Esperando señal · {len(libres)}")

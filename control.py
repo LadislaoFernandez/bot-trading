@@ -226,6 +226,8 @@ class Control(QMainWindow):
                 aviso(self, t("Servidor"), msg, True)
             elif msg:
                 aviso(self, t("Servidor"), msg)
+            elif isinstance(r, str) and r not in ("", "ok"):  # el servidor contó el resultado (ej. al cerrar una posición)
+                aviso(self, t("Servidor"), r)
             self.pintado = -1
         QTimer.singleShot(200, esperar)
 
@@ -353,7 +355,7 @@ class Control(QMainWindow):
             "ven en Estrategias)."
             " \"Si toca el stop\" muestra cuánto ganaría o perdería si el precio llega al stop."))
         self.tab_pos = tabla([t("Moneda"), t("Estrategia"), t("Monto"), t("Capital"), t("Posición"), t("Entrada"),
-                              t("Precio actual"), t("Stop"), t("Si toca el stop"), t("Resultado")])
+                              t("Precio actual"), t("Stop"), t("Si toca el stop"), t("Resultado"), ""])
         v.addWidget(self.tab_pos, 1)
         return w
 
@@ -607,6 +609,13 @@ class Control(QMainWindow):
     def _guardar_capital(self):
         self._accion("capital", t("Dinero aportado guardado."), valor=float(self.sp_capital.value()))
 
+    def _cerrar_posicion(self, clave, nombre, pnl):
+        if preguntar(self, t("Cerrar ahora"), t("¿Cerrar ya la posición de {n} a precio de mercado? Hoy va {r}. El bot "
+                                                "sigue funcionando y puede volver a entrar con la próxima señal.",
+                                                n=nombre, r=usd(pnl, 2, True) if pnl is not None else "—"),
+                     si=t("Cerrar ahora"), no=t("Cancelar")):
+            self._accion("cerrar_posicion", posicion=clave)
+
     def _periodo(self, seg):
         for s, b in self.btn_periodo.items():
             b.setChecked(s == seg)
@@ -760,6 +769,13 @@ class Control(QMainWindow):
             st = -f["riesgo"] if f.get("riesgo") is not None else None
             celda(tb, r, 8, usd(st, 2, True) if st is not None else "—", color_de(st))
             celda(tb, r, 9, usd(f["pnl"], 2, True) if f.get("pnl") is not None else "—", color_de(f.get("pnl")))
+            if f["lado"]:
+                b = boton(t("Cerrar ahora"), "peligro",
+                          lambda _=False, k=f"{f['activo']}_{f['clave']}", n=f"{f['activo']} · {f['estrategia']}",
+                          r_=f.get("pnl"): self._cerrar_posicion(k, n, r_))
+                tb.setCellWidget(r, 10, b)
+            else:
+                tb.removeCellWidget(r, 10)
 
     def _p_operaciones(self, d):
         ops = (self.detalles.get("operaciones") or {}).get("operaciones") or []  # la más reciente primero

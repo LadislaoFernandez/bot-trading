@@ -417,22 +417,37 @@ def _guardar_trade(key, tr):
     PT.append_csv(K.TRADES_FILE, [trc], ["posicion", "side", "entrada_t", "salida_t", "entrada", "salida", "cantidad", "pnl", "motivo", "capital"])
 
 
+def _cerrar(br, st, key):
+    """Cierra a mercado la posición de una parte y cancela su stop. Devuelve el resultado en USDT."""
+    ss = st["sleeves"][key]
+    p = ss["pos"]
+    sym = K.SYMBOLS[key.split("_", 1)[0]]
+    if p.get("stop_id"):
+        br.cancelar_stop(sym, p["stop_id"])
+    r = br.ejecutar(sym, "sell" if p["side"] == "long" else "buy", p["q"], LADO_POS[p["side"]], PT.log, espera=0, cierre=True)
+    tr = _registrar_cierre(key, p, r["precio"], r["cantidad"], r["comision"], int(time.time() * 1000), "cierre_manual")
+    ss["equity"] += tr["pnl"]; tr["capital"] = ss["equity"]; _guardar_trade(key, tr)
+    ss["pos"] = None; ss["pending"] = None
+    PT.log(t("{k}: cerrada a mano desde la aplicación a {p} ({r} USDT).", k=key, p=PT._pr(r["precio"]),
+             r=num(tr["pnl"], 2, True)))
+    return tr["pnl"]
+
+
+def cerrar_una(br, st, key):
+    """Cierra a mercado solo la posición de esa parte (botón "Cerrar ahora" de la app)."""
+    if not (st["sleeves"].get(key) or {}).get("pos"):
+        raise ValueError(t("Esa posición ya no está abierta."))
+    pnl = _cerrar(br, st, key)
+    PT.save_state(st)
+    return pnl
+
+
 def cerrar_todo(br, st):
     """Cierra a mercado todas las posiciones del bot y cancela sus stops."""
-    ahora, cerradas = int(time.time() * 1000), 0
+    cerradas = 0
     for key, ss in st["sleeves"].items():
-        p = ss["pos"]
-        if not p:
-            continue
-        sym = K.SYMBOLS[key.split("_", 1)[0]]
-        if p.get("stop_id"):
-            br.cancelar_stop(sym, p["stop_id"])
-        r = br.ejecutar(sym, "sell" if p["side"] == "long" else "buy", p["q"], LADO_POS[p["side"]], PT.log, espera=0, cierre=True)
-        tr = _registrar_cierre(key, p, r["precio"], r["cantidad"], r["comision"], ahora, "cierre_manual")
-        ss["equity"] += tr["pnl"]; tr["capital"] = ss["equity"]; _guardar_trade(key, tr)
-        ss["pos"] = None; ss["pending"] = None; cerradas += 1
-        PT.log(t("{k}: cerrada a mano desde la aplicación a {p} ({r} USDT).", k=key, p=PT._pr(r["precio"]),
-                 r=num(tr["pnl"], 2, True)))
+        if ss["pos"]:
+            _cerrar(br, st, key); cerradas += 1
     PT.save_state(st)
     return cerradas
 

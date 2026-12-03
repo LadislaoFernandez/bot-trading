@@ -976,4 +976,8 @@ EN = {
     '{p} sobre {c} aportados': '{p} on {c} put in',
     'La cuenta de Binance no tiene esa plata: como mucho podés poner {m} USDT (lo que ya aportaste más lo que hay en la cuenta sin usar por el bot).': "The Binance account does not have that money: at most you can set {m} USDT (what you already put in plus what is in the account and not used by the bot).",
     'No se pudo consultar el saldo de Binance ({e}). Probá de nuevo en un rato.': 'Could not check the Binance balance ({e}). Try again in a while.',
+    'Cerrar ahora': 'Close now',
+    '¿Cerrar ya la posición de {n} a precio de mercado? Hoy va {r}. El bot sigue funcionando y puede volver a entrar con la próxima señal.': 'Close the {n} position now at market price? It is at {r} right now. The bot keeps running and may enter again on the next signal.',
+    'Posición cerrada: {r} USDT.': 'Position closed: {r} USDT.',
+    'Esa posición ya no está abierta.': 'That position is no longer open.',
 }

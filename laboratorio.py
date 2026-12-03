@@ -347,17 +347,20 @@ def _numero_siguiente():
     return n + 1
 
 
-def guardar_candidata(d, res, ultima_vela=None):
+def guardar_candidata(d, res, ultima_vela=None, compartida=None):
+    """compartida: dict(nombre, nombre_en, familia) cuando la encontró otro bot (sin aviso individual)."""
     import alertas
     from i18n import num, t
     os.makedirs(CARPETA, exist_ok=True)
     nro = _numero_siguiente()
-    es, en = NOMBRE_DISPARO.get(d["_tipo"], ("Estrategia", "Strategy"))
+    es, en = ((compartida["nombre"], compartida["nombre_en"]) if compartida else
+              NOMBRE_DISPARO.get(d["_tipo"], ("Estrategia", "Strategy")))
     f = firma(d)
     out = {k: v for k, v in d.items() if not k.startswith("_")}
     out.update(id=f"LAB_{f}", numero=nro, nombre=f"Lab {nro}: {es}", nombre_en=f"Lab {nro}: {en}", _firma=f,
-               _familia=familia(d),
-               creada=datetime.now().strftime("%Y-%m-%d %H:%M"), descubierta=time.time(), origen="laboratorio",
+               _familia=compartida["familia"] if compartida else familia(d),
+               creada=datetime.now().strftime("%Y-%m-%d %H:%M"), descubierta=time.time(),
+               origen="compartida" if compartida else "laboratorio",
                examen=True, estado="observacion", observacion=dict(desde=ultima_vela, dias=OBSERVACION_DIAS),
                validacion=dict(
                    entreno=dict(desde=DESDE, hasta=CORTE, ops=len(res["entreno"]), pf=round(pf(res["entreno"]), 3),
@@ -373,6 +376,8 @@ def guardar_candidata(d, res, ultima_vela=None):
         raise ValueError(problemas)
     with open(os.path.join(CARPETA, out["id"] + ".json"), "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
+    if compartida:
+        return out
     v = out["validacion"]["prueba"]
     alertas.agregar(f"candidata_{out['id']}", "candidata", t("Nueva estrategia en observación: {e}", e=out["nombre"]), t(
         "Aprobó el examen final: en los últimos 12 meses, que no miró al buscarla, ganó {pf} veces lo que perdió en {n} "
@@ -483,6 +488,174 @@ def revisar_observacion(Ds, log=print, ahora_ms=None):
     return ascendidas, descartadas
 
 
+# ------------------------------------------------------------------ catálogo compartido entre bots
+# Cada bot publica las candidatas que aprobaron su examen en el servidor central (el mismo que reenvía los avisos,
+# relay.py) y baja las de los demás. Se comparten solo las reglas (texto), nunca dinero ni datos de la cuenta. Una que
+# llega de otro bot no entra directo: rinde acá el mismo examen, con las velas de este servidor y el mismo corte con el
+# que la examinó el bot que la encontró, y si aprueba sigue la observación desde el día en que empezó allá (la
+# observación se calcula con las velas, así que el tiempo ya observado vale igual en cualquier servidor).
+CATALOGO = "catalogo_compartido.json"  # solo en el servidor central
+MAX_CATALOGO = 300
+MAX_POR_ENVIO = 10
+MAX_IMPORTAR = 10  # cuántas nuevas examina por vez (el resto, en la próxima)
+CAMPOS_REGLA = ("direccion", "entrada", "salida", "stop_atr", "trail_atr", "max_velas", "be_atr")
+
+
+def _para_compartir(d):
+    """Lo que se publica de una candidata propia."""
+    nombre = str(d.get("nombre", "")).split(": ", 1)[-1][:60]
+    nombre_en = str(d.get("nombre_en", "")).split(": ", 1)[-1][:60] or nombre
+    return dict(regla={k: d[k] for k in CAMPOS_REGLA if k in d}, nombre=nombre, nombre_en=nombre_en,
+                familia=str(d.get("_familia", ""))[:12], corte=(d.get("validacion") or {}).get("prueba", {}).get("desde"),
+                desde=(d.get("observacion") or {}).get("desde"))
+
+
+def validar_compartida(e):
+    """Controla una estrategia recibida. Devuelve (firma, entrada limpia) o lanza ValueError."""
+    if not isinstance(e, dict) or not isinstance(e.get("regla"), dict):
+        raise ValueError("formato")
+    regla = {k: e["regla"][k] for k in CAMPOS_REGLA if k in e["regla"]}
+    if any(k not in regla for k in ("direccion", "entrada", "salida", "stop_atr", "trail_atr", "max_velas")):
+        raise ValueError("faltan datos")
+    if R.validar(dict(regla, id="LAB_X")):
+        raise ValueError("regla inválida")
+    corte, desde = e.get("corte"), e.get("desde")
+    try:
+        datetime.strptime(str(corte), "%Y-%m-%d")
+    except ValueError:
+        raise ValueError("corte inválido")
+    if not (isinstance(desde, int) and _ms("2023-01-01") <= desde <= int(time.time() * 1000) + 86400000):
+        raise ValueError("fecha inválida")
+    fam = str(e.get("familia") or "")
+    if not (fam.isalnum() and len(fam) <= 12):
+        raise ValueError("familia inválida")
+    nombre = str(e.get("nombre") or "Estrategia")[:60]
+    return firma(regla), dict(regla=regla, nombre=nombre, nombre_en=str(e.get("nombre_en") or nombre)[:60],
+                              familia=fam, corte=str(corte), desde=desde)
+
+
+def fusionar_catalogo(catalogo, nuevas, ahora=None):
+    """Lado del servidor central: suma las estrategias recibidas (validadas) al catálogo. Si la misma estrategia llega
+    de varios bots, queda la observación que empezó antes."""
+    ahora = ahora or time.time()
+    for e in list(nuevas)[:MAX_POR_ENVIO]:
+        try:
+            f, limpia = validar_compartida(e)
+        except ValueError:
+            continue
+        previa = catalogo.get(f)
+        if previa:
+            previa["fuentes"] = previa.get("fuentes", 1) + 1
+            if limpia["desde"] < previa["desde"]:
+                previa.update(desde=limpia["desde"], corte=limpia["corte"])
+        else:
+            catalogo[f] = dict(limpia, recibida=ahora, fuentes=1)
+    if len(catalogo) > MAX_CATALOGO:  # quedan las que llegaron de más bots y, entre iguales, las más nuevas
+        orden = sorted(catalogo, key=lambda k: (catalogo[k].get("fuentes", 1), catalogo[k].get("recibida", 0)))
+        for k in orden[:len(catalogo) - MAX_CATALOGO]:
+            del catalogo[k]
+    return catalogo
+
+
+def _propias():
+    out = []
+    for carpeta in (CARPETA, os.path.join(CARPETA, "ascendidas")):
+        if os.path.isdir(carpeta):
+            for fn in sorted(os.listdir(carpeta)):
+                if fn.startswith("LAB_") and fn.endswith(".json"):
+                    try:
+                        with open(os.path.join(carpeta, fn), encoding="utf-8") as f:
+                            d = json.load(f)
+                    except (OSError, ValueError):
+                        continue
+                    if d.get("examen") and d.get("estado") in ("observacion", "piloto"):
+                        out.append(d)
+    return out
+
+
+def intercambiar(enviar):
+    """Manda las propias y devuelve el catálogo completo. En el servidor central lee y guarda su archivo; en los demás,
+    se lo pide por HTTPS al central (verificando su certificado como las apps)."""
+    import push
+    if not push.relay_disponible():  # este es el servidor central (o no hay central): catálogo local
+        import archivos
+        cat = archivos.leer_json(CATALOGO, {}) or {}
+        cat = fusionar_catalogo(cat, enviar)
+        archivos.escribir_json(CATALOGO, cat)
+        return list(cat.values())
+    import hashlib as _h
+    import http.client
+    import ssl
+    import urllib.parse
+    import relay
+    u = urllib.parse.urlparse(relay.RELAY["url"])
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # se verifica por huella
+    con = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=30, context=ctx)
+    try:
+        con.connect()
+        if _h.sha256(con.sock.getpeercert(binary_form=True)).hexdigest() != relay.RELAY["huella"].lower():
+            raise OSError("el servidor central no tiene el certificado esperado")
+        con.request("POST", "/api/catalogo", body=json.dumps({"estrategias": enviar[:MAX_POR_ENVIO]}),
+                    headers={"Content-Type": "application/json"})
+        r = con.getresponse()
+        d = json.loads(r.read() or b"{}")
+        if r.status != 200:
+            raise OSError(f"servidor central HTTP {r.status}: {d.get('error')}")
+        return d.get("estrategias") or []
+    finally:
+        con.close()
+
+
+def compartir(Ds, log=print, intercambio=None):
+    """Publica las candidatas propias, baja las de los demás bots y examina acá las nuevas. Devuelve las agregadas."""
+    global CORTE
+    import alertas
+    from i18n import t
+    propias = _propias()
+    enviar = [_para_compartir(d) for d in propias]
+    catalogo = (intercambio or intercambiar)([e for e in enviar if e["corte"] and e["desde"]])
+    ya = _firmas_existentes()
+    familias = {str(d.get("_familia")) for d in propias}
+    agregadas, rechazadas, examinadas = [], 0, 0
+    corte_antes = CORTE
+    try:
+        for e in sorted(catalogo, key=lambda x: x.get("desde") or 0):  # primero las que llevan más observación
+            try:
+                f, e = validar_compartida(e)
+            except ValueError:
+                continue
+            if f in ya or e["familia"] in familias:
+                continue
+            if examinadas >= MAX_IMPORTAR:
+                break
+            examinadas += 1
+            d = dict(e["regla"])
+            CORTE = e["corte"]
+            res = evaluar(d, Ds)
+            ok, _motivos = aprueba(res)
+            ya.add(f)
+            if not ok:
+                rechazadas += 1
+                continue
+            c = guardar_candidata(d, res, e["desde"], compartida=e)
+            familias.add(e["familia"])
+            agregadas.append(c)
+            log(f"{c['id']} llegó de otro bot y aprobó el examen acá")
+    finally:
+        CORTE = corte_antes
+    _guardar_probadas(ya)
+    if agregadas:
+        alertas.agregar(f"compartidas_{int(time.time())}", "candidata",
+                        t("{n} estrategias de otros bots en observación", n=len(agregadas)), t(
+            "Llegaron de otros bots del catálogo compartido y aprobaron acá el mismo examen, con los datos de este "
+            "servidor. Siguen la observación desde el día en que empezó en el bot que las encontró, sin dinero. Mirá "
+            "Estrategias → Laboratorio."), {})
+    log(f"catálogo compartido: {len(catalogo)} estrategias, {examinadas} examinadas acá, {len(agregadas)} aprobaron, "
+        f"{rechazadas} no; se publicaron {len(enviar)} propias")
+    return agregadas
+
+
 def correr(minutos, semilla=None, Ds=None, log=print):
     global CORTE
     rng = random.Random(semilla)
@@ -536,6 +709,12 @@ def correr(minutos, semilla=None, Ds=None, log=print):
             for m in motivos:
                 rechazos[m] = rechazos.get(m, 0) + 1
     _guardar_probadas(ya)
+    try:
+        _estado(mensaje="compartiendo con otros bots")
+        compartir(Ds, log)
+        revisar_observacion(Ds, log)  # para que las que llegaron muestren su resultado enseguida
+    except Exception as e:
+        log(f"catálogo compartido: {type(e).__name__}: {e}")
     anterior = st.get("probadas_total", 0)
     _estado(corriendo=False, fin=time.time(), latido=time.time(), probadas=probadas, probadas_total=anterior + probadas,
             finalistas=len(finalistas), nuevas=[n["id"] for n in nuevas], rechazos=rechazos,
@@ -544,10 +723,36 @@ def correr(minutos, semilla=None, Ds=None, log=print):
     return nuevas
 
 
+def solo_compartir(log=print):
+    """Sin búsqueda: intercambia con los otros bots y examina las que llegan (lo lanza el servidor al actualizarse)."""
+    global CORTE
+    inicio = time.time()
+    previo = _estado()  # para no correr la fecha de la búsqueda semanal
+    _estado(corriendo=True, pid=os.getpid(), inicio=inicio, latido=inicio, mensaje="compartiendo con otros bots")
+    cambios = dict(corriendo=False, latido=previo.get("latido", 0), inicio=previo.get("inicio", inicio),
+                   mensaje=previo.get("mensaje") or "listo")
+    if str(cambios["mensaje"]).startswith(("compartiendo", "error")):
+        cambios["mensaje"] = "listo"
+    nuevas = []
+    try:
+        Ds = {a: R.completar(E.prepare(velas(a, sym, log), K.BAR_MS, K.HTF_MS)) for a, sym in K.SYMBOLS.items()}
+        CORTE = CORTE or _corte_dinamico(Ds)
+        nuevas = compartir(Ds, log)
+        revisar_observacion(Ds, log)
+        cambios.update(compartido=time.time(), error_compartir=None)
+    except Exception as e:  # p. ej. el servidor central todavía no se actualizó: el servidor reintenta en una hora
+        cambios["error_compartir"] = f"{type(e).__name__}: {e}"[:300]
+        log(f"catálogo compartido: {cambios['error_compartir']}")
+    finally:
+        _estado(**cambios)  # sin marcar error de búsqueda: no cambia cuándo toca la búsqueda semanal
+    return nuevas
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--minutos", type=float, default=30)
     ap.add_argument("--semilla", type=int, default=None)
+    ap.add_argument("--compartir", action="store_true", help="solo intercambiar estrategias con los otros bots")
     a = ap.parse_args()
     try:
         import json as _j
@@ -560,7 +765,7 @@ def main():
         if os.name == "nt":  # prioridad baja: la app y el bot siempre van primero
             import ctypes
             ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
-        correr(a.minutos, a.semilla)
+        solo_compartir() if a.compartir else correr(a.minutos, a.semilla)
     except Exception as e:
         _estado(corriendo=False, fin=time.time(), mensaje=f"error: {type(e).__name__}: {e}"[:300])
         raise

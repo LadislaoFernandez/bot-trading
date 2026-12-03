@@ -551,7 +551,8 @@ class Control(QMainWindow):
 
         pv = seccion(t("Laboratorio de estrategias"), t(
             "Busca estrategias nuevas una vez por semana. La que aprueba el examen final queda 3 meses en observación "
-            "sin dinero; si les gana a Breakout y Resorte, entra sola al piloto."))
+            "sin dinero; si les gana a Breakout y Resorte, entra sola al piloto. Comparte las que encuentra con los otros "
+            "bots y recibe las de ellos: las que llegan rinden acá el mismo examen antes de entrar en observación."))
         h = QHBoxLayout()
         self.sw_lab = QCheckBox(t("Activo")); self.sw_lab.setProperty("rol", "switch"); self.sw_lab.setCursor(Qt.PointingHandCursor)
         self.sw_lab.clicked.connect(lambda c: self._accion("laboratorio", activo=bool(c)))
@@ -978,6 +979,10 @@ class Control(QMainWindow):
                 txt = c.get("nombre", c["id"]) + " — " + (
                     t("en observación: ella {a}, Breakout y Resorte {b}.", a=pct(ob["ella"], 1, True), b=pct(ob["base"], 1, True))
                     if ob.get("ella") is not None else t("en observación (todavía sin resultado)."))
+                if ob.get("desde"):
+                    txt += " " + t("Observada desde el {f}.", f=datetime.fromtimestamp(ob["desde"] / 1000).strftime("%d/%m"))
+                if c.get("origen") == "compartida":
+                    txt += " " + t("La encontró otro bot y aprobó el examen acá.")
                 h.addWidget(lbl(txt, size=13, wrap=True), 1)
                 h.addWidget(boton(t("Dejar de observarla"), accion=lambda _=False, i=c["id"]: self._accion("descartar_candidata", id=i)))
                 self.box_cand.addWidget(fila)

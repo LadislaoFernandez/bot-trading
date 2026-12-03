@@ -1826,7 +1826,9 @@ class ControlApp(App):
         seccion(caja, "Laboratorio de estrategias")
         t = Tarjeta()
         t.add_widget(Texto("Busca estrategias nuevas una vez por semana. La que aprueba el examen final queda 3 meses en "
-                           "observación sin dinero; si les gana a Breakout y Resorte, entra sola al piloto.", 13, GRIS))
+                           "observación sin dinero; si les gana a Breakout y Resorte, entra sola al piloto. Comparte las que "
+                           "encuentra con los otros bots y recibe las de ellos: las que llegan rinden acá el mismo examen "
+                           "antes de entrar en observación.", 13, GRIS))
         self._fila_switch(t, "Activo", (lab.get("ajustes") or {}).get("activo"),
                           lambda v: self._accion("laboratorio", activo=v))
         if lab.get("corriendo"):
@@ -1843,6 +1845,10 @@ class ControlApp(App):
             txt = (f"{c.get('nombre', c['id'])}: en observación · ella {pct(ob.get('ella'), 1, True)}, Breakout y Resorte "
                    f"{pct(ob.get('base'), 1, True)}" if ob.get("ella") is not None else
                    f"{c.get('nombre', c['id'])}: en observación (todavía sin resultado)")
+            if ob.get("desde"):
+                txt += f" · desde el {datetime.fromtimestamp(ob['desde'] / 1000):%d/%m}"
+            if c.get("origen") == "compartida":
+                txt += " · la encontró otro bot y aprobó el examen acá"
             t.add_widget(Texto(txt, 13))
             t.add_widget(Boton("Dejar de observarla", lambda i=c["id"]: preguntar(
                 "Laboratorio", "¿Dejar de observar esta estrategia?", "Sí",

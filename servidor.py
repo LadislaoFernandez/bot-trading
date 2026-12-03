@@ -203,11 +203,21 @@ class Servicio:
     def _tareas(self):
         """Cada 5 minutos: laboratorio semanal. Cada 2 minutos: busca actualizaciones (y las instala si está activado)."""
         prox_act, prox_lab = time.time() + 60, 0
+        prox_compartir = time.time() + 180  # primer intercambio con los otros bots, unos minutos después de arrancar
         while not self.salir.is_set():
             if time.time() >= prox_lab:
                 prox_lab = time.time() + 300
                 try:
                     self.lab.tick()
+                except Exception as e:
+                    PT.log(f"Laboratorio: {e}")
+            if prox_compartir and time.time() >= prox_compartir:
+                prox_compartir = time.time() + 3600  # si no se pudo (el central todavía no se actualizó), en una hora
+                try:
+                    if self.lab.estado().get("compartido"):
+                        prox_compartir = None  # ya intercambió: desde ahora lo hace con cada búsqueda semanal
+                    elif self.lab.ajustes().get("activo") and not self.lab.corriendo():
+                        self.lab.lanzar_compartir()
                 except Exception as e:
                     PT.log(f"Laboratorio: {e}")
             if time.time() >= prox_act:
@@ -568,6 +578,8 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path.split("?")[0] == "/api/relay":
             return self._relay()
+        if self.path.split("?")[0] == "/api/catalogo":
+            return self._catalogo()
         if not self._autorizado():
             return self._responder(401, {"error": "no autorizado"})
         try:
@@ -584,6 +596,42 @@ class Manejador(BaseHTTPRequestHandler):
             PT.log(f"API: {type(e).__name__}: {e}")
             return self._responder(500, {"error": f"{type(e).__name__}"})
 
+
+    # ---------- catálogo compartido del laboratorio: los bots publican las estrategias que aprobaron su examen y bajan
+    # las de los demás (solo reglas; cada bot las vuelve a examinar con sus datos antes de usarlas)
+    _catalogo_cuenta = {}
+    _catalogo_lock = threading.Lock()
+
+    def _catalogo(self):
+        import archivos
+        import laboratorio as LAB
+        ip = self.client_address[0]
+        hora = int(time.time() // 3600)
+        with Manejador._catalogo_lock:
+            n = Manejador._catalogo_cuenta.get((ip, hora), 0) + 1
+            Manejador._catalogo_cuenta = {k: v for k, v in Manejador._catalogo_cuenta.items() if k[1] >= hora - 1}
+            Manejador._catalogo_cuenta[(ip, hora)] = n
+        if n > 12:
+            return self._responder(429, {"error": "demasiados pedidos"})
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+            if largo > 60000:
+                return self._responder(413, {"error": "demasiado grande"})
+            d = json.loads(self.rfile.read(largo) or b"{}")
+            nuevas = d.get("estrategias") if isinstance(d, dict) else None
+            if not isinstance(nuevas, list):
+                return self._responder(400, {"error": "formato"})
+            with Manejador._catalogo_lock:
+                cat = archivos.leer_json(LAB.CATALOGO, {}) or {}
+                cat = LAB.fusionar_catalogo(cat, nuevas)
+                archivos.escribir_json(LAB.CATALOGO, cat)
+            return self._responder(200, {"estrategias": [{k: v for k, v in e.items() if k != "recibida"}
+                                                          for e in cat.values()]})
+        except (ValueError, TypeError):
+            return self._responder(400, {"error": "formato"})
+        except Exception as e:
+            PT.log(f"Catálogo compartido: {type(e).__name__}: {e}")
+            return self._responder(500, {"error": type(e).__name__})
 
     # ---------- intermediario de avisos: otros servidores del bot que no tienen Firebase mandan sus avisos por acá
     _relay_cuenta = {}

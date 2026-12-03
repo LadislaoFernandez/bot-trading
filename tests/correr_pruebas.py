@@ -19,7 +19,8 @@ import sys
 import tempfile
 import time
 
-os.environ["BOT_SIN_SISTEMA"] = "1"  # los servidores de prueba no tocan el firewall ni los paquetes del equipo
+os.environ["BOT_SIN_SISTEMA"] = "1"
+os.environ["BOT_SIN_RELAY"] = "1"  # nunca hablar con el servidor central real (avisos ni catálogo compartido)  # los servidores de prueba no tocan el firewall ni los paquetes del equipo
 import zipfile
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -510,6 +511,26 @@ def prueba_laboratorio():
     for n in nuevas:
         assert not R.validar(n) and n["validacion"]["prueba"]["pf"] >= L.PF_PRUEBA
         assert n["estado"] == "observacion" and n["observacion"]["desde"] == Ds["A"]["T"][-1] and n["examen"]
+    # catálogo compartido: otro bot recibe estas candidatas, las examina con sus datos y sigue su observación
+    hub = {}
+    enviadas = [L._para_compartir(n) for n in nuevas]
+    L.fusionar_catalogo(hub, enviadas)
+    malas = [dict(enviadas[0], regla=dict(enviadas[0]["regla"], stop_atr=99)),  # fuera de rango: no entra al catálogo
+             dict(enviadas[0], desde="ayer")]
+    L.fusionar_catalogo(hub, malas)
+    assert len(hub) == len(nuevas), hub.keys()
+    floja = dict(enviadas[0], regla=dict(enviadas[0]["regla"], entrada=[{"a": "RSI14", "op": ">", "b": 101}]),
+                 familia="zzz")  # válida pero nunca opera: no aprueba el examen
+    L.fusionar_catalogo(hub, [floja])
+    d2 = carpeta_nueva(); os.chdir(d2)
+    llegaron = L.compartir(Ds, log=lambda m: None, intercambio=lambda env: list(hub.values()))
+    assert {x["_firma"] for x in llegaron} == {n["_firma"] for n in nuevas}, (llegaron, nuevas)
+    for x in llegaron:
+        assert x["origen"] == "compartida" and x["observacion"]["desde"] == Ds["A"]["T"][-1]  # mismo inicio que allá
+        assert x["validacion"]["prueba"]["desde"] == L.CORTE
+    assert L.firma(floja["regla"]) in json.load(open(L.PROBADAS))  # la que no aprobó queda anotada
+    assert not L.compartir(Ds, log=lambda m: None, intercambio=lambda env: list(hub.values()))  # no repite ni reexamina
+    os.chdir(d)
     raiz_antes = catalogo.RAIZ
     try:
         catalogo.RAIZ = d

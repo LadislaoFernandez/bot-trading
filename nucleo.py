@@ -220,6 +220,19 @@ class Laboratorio:
         PT.log(t("Laboratorio de estrategias: búsqueda iniciada (30 minutos)."))
         return True
 
+    def lanzar_compartir(self):
+        """Intercambio con los otros bots, sin búsqueda (unos minutos)."""
+        if self.prueba or self.corriendo():
+            return False
+        flags = 0x08000000 if os.name == "nt" else 0
+        extra = {} if os.name == "nt" else {"preexec_fn": lambda: os.nice(10)}
+        with open("laboratorio.log", "a", encoding="utf-8") as out:
+            p = subprocess.Popen([sys.executable, os.path.abspath("laboratorio.py"), "--compartir"], cwd=os.getcwd(),
+                                 stdout=out, stderr=out, creationflags=flags, **extra)
+        self.lanzado = time.time()
+        PT.log(t("Laboratorio: compartiendo estrategias con los otros bots."))
+        return p
+
     @staticmethod
     def candidatas():
         out = []

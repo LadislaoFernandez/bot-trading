@@ -981,4 +981,10 @@ EN = {
     'Posición cerrada: {r} USDT.': 'Position closed: {r} USDT.',
     'Esa posición ya no está abierta.': 'That position is no longer open.',
     'No se pudo controlar las posiciones con Binance ({e}); se reintenta enseguida.': 'Could not check the positions with Binance ({e}); retrying shortly.',
+    'Observada desde el {f}.': 'Observed since {f}.',
+    'La encontró otro bot y aprobó el examen acá.': 'Another bot found it and it passed the exam here.',
+    'Laboratorio: compartiendo estrategias con los otros bots.': 'Lab: sharing strategies with the other bots.',
+    '{n} estrategias de otros bots en observación': '{n} strategies from other bots under observation',
+    'Llegaron de otros bots del catálogo compartido y aprobaron acá el mismo examen, con los datos de este servidor. Siguen la observación desde el día en que empezó en el bot que las encontró, sin dinero. Mirá Estrategias → Laboratorio.': 'They came from other bots through the shared catalog and passed the same exam here, with this server\'s data. They continue the observation from the day it started on the bot that found them, without money. See Strategies → Lab.',
+    'Busca estrategias nuevas una vez por semana. La que aprueba el examen final queda 3 meses en observación sin dinero; si les gana a Breakout y Resorte, entra sola al piloto. Comparte las que encuentra con los otros bots y recibe las de ellos: las que llegan rinden acá el mismo examen antes de entrar en observación.': 'It looks for new strategies once a week. The one that passes the final exam stays 3 months under observation without money; if it beats Breakout and Trend spring, it joins the autopilot by itself. It shares what it finds with the other bots and receives theirs: the ones that arrive take the same exam here before going under observation.',
 }

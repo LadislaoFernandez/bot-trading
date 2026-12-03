@@ -28,6 +28,12 @@ jobs:
         run: |
           CAPTURAS="$PWD/capturas" python tests/prueba_control.py
           CAPTURAS="$PWD/capturas" TEMA_PRUEBA=claro python tests/prueba_control.py
+      - name: Protecciones del sistema en un Ubuntu real (firewall y actualizaciones de seguridad)
+        if: always()
+        run: |
+          python -c "import servidor as S; h = S.proteger_sistema(8443); print('primera vez:', h); assert len(h) >= 3, h"
+          python -c "import servidor as S; h = S.proteger_sistema(8443); print('segunda vez:', h); assert h == [], h"
+          sudo iptables -S INPUT | head -8
       - name: Guardar en la rama capturas
         if: always()
         run: |

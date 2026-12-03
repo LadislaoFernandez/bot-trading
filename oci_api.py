@@ -278,7 +278,7 @@ def crear_servidor(oci, script, ssh_pub, log=print, reintentar_minutos=120, espe
     tcp = lambda p: {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False,  # noqa: E731
                      "tcpOptions": {"destinationPortRange": {"min": p, "max": p}}}
     oci.put(f"/securityLists/{vcn['defaultSecurityListId']}", {
-        "ingressSecurityRules": [tcp(22), tcp(PUERTO),
+        "ingressSecurityRules": [tcp(PUERTO),  # el 22 (SSH) cerrado: todo se maneja desde las apps
                                  {"protocol": "1", "source": "0.0.0.0/0", "icmpOptions": {"type": 3, "code": 4}}],
         "egressSecurityRules": [{"protocol": "all", "destination": "0.0.0.0/0", "isStateless": False}]})
     sub = next((s for s in oci.get("/subnets", compartmentId=comp, vcnId=vcn["id"])

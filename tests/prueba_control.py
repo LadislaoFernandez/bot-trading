@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 
+os.environ["BOT_SIN_SISTEMA"] = "1"  # sin tocar el firewall ni los paquetes del equipo de pruebas
 os.environ["BOT_SIN_RELAY"] = "1"  # que el servidor de prueba no use el intermediario de avisos real
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

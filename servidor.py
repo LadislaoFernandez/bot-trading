@@ -468,12 +468,32 @@ class Servicio:
 # ------------------------------------------------------------------ API HTTPS
 class ServidorTLS(ThreadingHTTPServer):
     """HTTPS donde el saludo TLS se hace en el hilo de cada conexión, con tiempo límite: un cliente que abre el puerto y
-    no manda nada (los escáneres de internet lo hacen todo el tiempo) no traba a los demás."""
+    no manda nada (los escáneres de internet lo hacen todo el tiempo) no traba a los demás.
+    Tope de conexiones simultáneas: las que sobran se cierran al instante, así una avalancha de pedidos no puede
+    llenar la memoria del proceso que opera (las apps usan una conexión cada 10 segundos)."""
     daemon_threads = True
+    block_on_close = False
+    MAX_CONEXIONES = 32
 
     def __init__(self, direccion, manejador, ctx):
         super().__init__(direccion, manejador)
         self.ctx = ctx
+        self.cupo = threading.BoundedSemaphore(self.MAX_CONEXIONES)
+
+    def process_request(self, request, client_address):
+        if not self.cupo.acquire(blocking=False):
+            try:
+                request.close()
+            except OSError:
+                pass
+            return
+        threading.Thread(target=self._con_cupo, args=(request, client_address), daemon=True).start()
+
+    def _con_cupo(self, request, client_address):
+        try:
+            self.process_request_thread(request, client_address)
+        finally:
+            self.cupo.release()
 
     def finish_request(self, request, client_address):
         request.settimeout(20)
@@ -512,6 +532,11 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _autorizado(self):
         ip = self.client_address[0]
+        if len(self.fallos) > 5000:  # muchas IPs distintas: olvidar las viejas para no llenar la memoria
+            limite = time.time() - 600
+            Manejador.fallos = {k: v for k, v in self.fallos.items() if v[1] > limite}
+            if len(Manejador.fallos) > 5000:
+                Manejador.fallos = {}
         n, cuando = self.fallos.get(ip, (0, 0))
         if n >= 5 and time.time() - cuando < 600:  # 5 intentos fallidos: 10 minutos sin responder a esa IP
             return False
@@ -586,6 +611,62 @@ class Manejador(BaseHTTPRequestHandler):
             return self._responder(500, {"error": f"{type(e).__name__}"})
 
 
+def proteger_sistema(puerto, ejecutar=None):
+    """Protecciones del sistema operativo, en cada arranque (si ya están, no cambia nada). Necesita sudo sin contraseña,
+    como el usuario por defecto de los servidores de Oracle; si no lo hay, lo avisa en el registro y sigue.
+    - Firewall: por IP, como mucho 20 conexiones abiertas a la vez y 10 nuevas por segundo (ráfagas de 30) al puerto
+      de las apps; el exceso se descarta antes de llegar al programa.
+    - Puerto 22 (SSH) cerrado para conexiones nuevas: todo se maneja desde las apps.
+    - Actualizaciones automáticas de seguridad de Ubuntu.
+    Devuelve la lista de cambios hechos."""
+    import subprocess
+    if ejecutar is None:
+        def ejecutar(cmd):
+            return subprocess.run(["sudo", "-n"] + cmd, capture_output=True, timeout=300).returncode == 0
+    if not ejecutar(["true"]):
+        raise PermissionError("sin sudo")
+    p = str(puerto)
+    reglas = [  # (descripción, regla); se insertan arriba de todo, en este orden final
+        ("SSH cerrado", ["-p", "tcp", "--dport", "22", "-m", "conntrack", "--ctstate", "NEW", "-j", "DROP"]),
+        ("límite de conexiones abiertas por IP", ["-p", "tcp", "--syn", "--dport", p, "-m", "connlimit",
+                                                  "--connlimit-above", "20", "--connlimit-mask", "32", "-j", "REJECT",
+                                                  "--reject-with", "tcp-reset"]),
+        ("límite de conexiones nuevas por IP", ["-p", "tcp", "--syn", "--dport", p, "-m", "hashlimit",
+                                                "--hashlimit-name", "bot_api", "--hashlimit-mode", "srcip",
+                                                "--hashlimit-above", "10/second", "--hashlimit-burst", "30",
+                                                "-j", "DROP"]),
+    ]
+    hechos = []
+    for nombre, regla in reversed(reglas):
+        if not ejecutar(["iptables", "-C", "INPUT"] + regla):
+            if ejecutar(["iptables", "-I", "INPUT", "1"] + regla):
+                hechos.append(nombre)
+    if hechos:
+        ejecutar(["netfilter-persistent", "save"])  # si no está instalado, igual se vuelven a poner en cada arranque
+    auto = "/etc/apt/apt.conf.d/20auto-upgrades"
+    conf = 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n'
+    if not (ejecutar(["dpkg", "-s", "unattended-upgrades"]) and ejecutar(["grep", "-q", 'Unattended-Upgrade "1"', auto])):
+        ok = ejecutar(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "DPkg::Lock::Timeout=300", "install",
+                       "-y", "-qq", "unattended-upgrades"]) and ejecutar(["sh", "-c", f"printf '{conf}' > {auto}"])
+        if ok:
+            hechos.append("actualizaciones automáticas de seguridad")
+    return hechos
+
+
+def _proteger_en_segundo_plano(puerto):
+    def tarea():
+        try:
+            hechos = proteger_sistema(puerto)
+            if hechos:
+                PT.log(t("Protección del sistema activada: {h}.", h=", ".join(hechos)))
+        except PermissionError:
+            PT.log(t("Protección del sistema: el usuario del bot no tiene permisos de administrador; quedan activas "
+                     "solo las protecciones del programa."))
+        except Exception as e:
+            PT.log(t("Protección del sistema: no se pudo aplicar ({e}).", e=f"{type(e).__name__}: {e}"[:200]))
+    threading.Thread(target=tarea, daemon=True).start()
+
+
 def correr():
     c = leer_config()
     if not c.get("token") or not os.path.exists(CERT):
@@ -598,6 +679,8 @@ def correr():
     ctx.load_cert_chain(CERT, CLAVE)
     httpd = ServidorTLS(("0.0.0.0", int(c.get("puerto", 8443))), Manejador, ctx)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    if sys.platform.startswith("linux") and not os.environ.get("BOT_SIN_SISTEMA"):
+        _proteger_en_segundo_plano(int(c.get("puerto", 8443)))
     PT.log(t("Servidor del bot {v} corriendo (modo {m}); las apps de control se conectan por el puerto {p}.",
              v=K.VERSION, m=t(K.NOMBRE_MODO[K.MODO]), p=c.get("puerto", 8443)))
     try:

@@ -18,6 +18,8 @@ import shutil
 import sys
 import tempfile
 import time
+
+os.environ["BOT_SIN_SISTEMA"] = "1"  # los servidores de prueba no tocan el firewall ni los paquetes del equipo
 import zipfile
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -410,8 +412,56 @@ def prueba_cerrar_simulada():
         PT.log, PT.append_csv, PT.save_state = log, csv, guardar
 
 
+def prueba_protecciones():
+    """Protecciones del servidor: tope de conexiones simultáneas y reglas del sistema (sin tocar el equipo real)."""
+    import threading
+    import servidor as SV
+    # tope de conexiones: con el cupo lleno, la siguiente se cierra al instante
+    srv = SV.ServidorTLS.__new__(SV.ServidorTLS)
+    srv.cupo = threading.BoundedSemaphore(2)
+    soltar, atendidas = threading.Event(), []
+    srv.process_request_thread = lambda req, dire: (atendidas.append(req), soltar.wait(5))
+
+    class Sock:
+        cerrado = False
+
+        def close(self):
+            self.cerrado = True
+    socks = [Sock() for _ in range(3)]
+    for s_ in socks:
+        srv.process_request(s_, ("1.2.3.4", 1))
+    time.sleep(0.2)
+    assert len(atendidas) == 2 and socks[2].cerrado and not socks[0].cerrado
+    soltar.set(); time.sleep(0.2)
+    otro = Sock(); srv.process_request(otro, ("1.2.3.4", 1)); time.sleep(0.2)
+    assert otro in atendidas, "al liberarse el cupo no volvió a atender"
+    # reglas del sistema: la primera vez las agrega; la segunda no cambia nada
+    puestas, cmds = set(), []
+
+    def ejecutar(cmd):
+        cmds.append(cmd)
+        if cmd[:2] == ["iptables", "-C"]:
+            return tuple(cmd[3:]) in puestas
+        if cmd[:2] == ["iptables", "-I"]:
+            puestas.add(tuple(cmd[4:])); return True
+        if cmd[:2] == ["dpkg", "-s"] or cmd[0] == "grep":
+            return any("unattended" in " ".join(c) and "install" in c for c in cmds[:-1])
+        return True
+    hechos = SV.proteger_sistema(8443, ejecutar)
+    assert set(hechos) == {"SSH cerrado", "límite de conexiones abiertas por IP", "límite de conexiones nuevas por IP",
+                           "actualizaciones automáticas de seguridad"}, hechos
+    assert any("--dport" in c and "22" in c and "DROP" in c for c in puestas)
+    assert SV.proteger_sistema(8443, ejecutar) == [], "la segunda vez no tiene que cambiar nada"
+    try:
+        SV.proteger_sistema(8443, lambda cmd: False)
+        raise AssertionError("sin sudo tendría que avisar")
+    except PermissionError:
+        pass
+
+
 def prueba_reglas():
     prueba_breakeven()
+    prueba_protecciones()
     prueba_cerrar_simulada()
     prueba_curva_resultado()
     prueba_tope_aportado()
@@ -652,7 +702,7 @@ def prueba_oci():
     assert lanz[-1]["metadata"]["user_data"] == base64.b64encode(sc.encode()).decode()
     assert lanz[-1]["createVnicDetails"]["assignPublicIp"] is True
     reglas = next(c for m, ru, c in pedidos if m == "PUT" and ru == "/securityLists/sl1")["ingressSecurityRules"]
-    assert {x["tcpOptions"]["destinationPortRange"]["min"] for x in reglas if x["protocol"] == "6"} == {22, 8443}
+    assert {x["tcpOptions"]["destinationPortRange"]["min"] for x in reglas if x["protocol"] == "6"} == {8443}  # sin SSH
     # sin lugar en ninguna forma: reintenta solo hasta que aparece
     sin_lugar = {"veces": 2}
     abrir_orig = abrir

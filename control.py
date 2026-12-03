@@ -771,7 +771,7 @@ class Control(QMainWindow):
             celda(tb, r, 9, usd(f["pnl"], 2, True) if f.get("pnl") is not None else "—", color_de(f.get("pnl")))
             if f["lado"]:
                 b = boton(t("Cerrar ahora"), "peligro",
-                          lambda _=False, k=f"{f['activo']}_{f['clave']}", n=f"{f['activo']} · {f['estrategia']}",
+                          lambda _=False, k=f"{f['activo']}_{f.get('clave', f['estrategia'])}", n=f"{f['activo']} · {f['estrategia']}",
                           r_=f.get("pnl"): self._cerrar_posicion(k, n, r_))
                 tb.setCellWidget(r, 10, b)
             else:

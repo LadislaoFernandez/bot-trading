@@ -48,12 +48,12 @@ try:
     def estado_con_ejemplo(self):
         d = _estado(self)
         s = d["snap"]
-        pos = [dict(activo="ETH", estrategia="BREAKOUT", lado="long", pnl=6.82, asignado=120.0, capital=126.8,
+        pos = [dict(activo="ETH", estrategia="Breakout", clave="BREAKOUT", lado="long", pnl=6.82, asignado=120.0, capital=126.8,
                     entrada=2961.4, precio=3002.15, stop=2948.1, riesgo=-1.2),
-               dict(activo="SOL", estrategia="TL", lado="short", pnl=-1.37, asignado=120.0, capital=118.6,
+               dict(activo="SOL", estrategia="Resorte", clave="TL", lado="short", pnl=-1.37, asignado=120.0, capital=118.6,
                     entrada=187.22, precio=188.4, stop=191.05, riesgo=2.9)]
         s["abiertas"] = [dict(f) for f in pos]
-        s["posiciones"] = pos + [dict(activo="BTC", estrategia="BREAKOUT", lado=None, asignado=120.0, capital=120.0,
+        s["posiciones"] = pos + [dict(activo="BTC", estrategia="Breakout", clave="BREAKOUT", lado=None, asignado=120.0, capital=120.0,
                                       entrada=None, precio=None, stop=None, riesgo=None, pnl=None)]
         s.setdefault("ultimas_operaciones", [])
         s["ultimas_operaciones"] = [dict(activo="BTC", estrategia="TL", lado="long", salida_t="2026-11-10 14:00",

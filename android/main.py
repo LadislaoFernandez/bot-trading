@@ -333,7 +333,7 @@ class Boton(ButtonBehavior, Label):
         super().__init__(text=texto, font_size=sp(15), size_hint_y=None, height=dp(46), color=letra,
                          bold=tipo == "primario", halign="center", valign="middle", **kw)
         self.bind(size=lambda *_: setattr(self, "text_size", (self.width - dp(16), None)))
-        relleno = ACENTO if tipo == "primario" else alfa(ROJO, 0.08) if tipo == "peligro" else CUADRO
+        relleno = ACENTO if tipo == "primario" else CUADRO  # opaco: el borde se dibuja debajo
         borde = None if tipo == "primario" else alfa(ROJO, 0.55) if tipo == "peligro" else BORDE
         fondo(self, relleno, 10, borde=borde)
         self.bind(state=lambda *_: setattr(self, "opacity", 0.7 if self.state == "down" else 1))

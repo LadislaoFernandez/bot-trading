@@ -47,6 +47,17 @@ try:
     _t0 = time.time() - 30 * 24 * 3600
     CURVA_EJEMPLO = [(_t0 + i * 3600 * 6, round(8 * _m.sin(i / 9) + i * 0.15 - 2, 2),
                       round(300 + (200 if i > 60 else 0) + 8 * _m.sin(i / 9) + i * 0.15 - 2, 2)) for i in range(120)]
+    _estado = C.Cliente.estado
+
+    def estado_con_ejemplo(self):  # posiciones abiertas de ejemplo para dibujar el botón "Cerrar ahora"
+        d = _estado(self)
+        d["snap"]["posiciones"] = [
+            dict(activo="BTC", estrategia="Breakout", clave="BREAKOUT", asignado=52.47, capital=52.86, lado="short",
+                 entrada=58973.6, precio=51620.8, stop=53974.61, riesgo=-18.5, pnl=27.21),
+            dict(activo="ETH", estrategia="Resorte de tendencia", clave="TL", asignado=52.47, capital=52.47, lado=None,
+                 entrada=None, precio=1531.55, stop=None, riesgo=None, pnl=None)] + list(d["snap"].get("posiciones") or [])
+        return d
+    C.Cliente.estado = estado_con_ejemplo
     _detalle = C.Cliente.detalle
     C.Cliente.detalle = lambda self, que: ({"curva": [], "resultado": CURVA_EJEMPLO} if que == "curva"
                                            else _detalle(self, que))

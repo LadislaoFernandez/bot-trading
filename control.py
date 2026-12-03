@@ -773,7 +773,11 @@ class Control(QMainWindow):
                 b = boton(t("Cerrar ahora"), "peligro",
                           lambda _=False, k=f"{f['activo']}_{f.get('clave', f['estrategia'])}", n=f"{f['activo']} · {f['estrategia']}",
                           r_=f.get("pnl"): self._cerrar_posicion(k, n, r_))
-                tb.setCellWidget(r, 10, b)
+                b.setStyleSheet("padding: 2px 14px; font-size: 12px;")  # que entre en el alto de la fila
+                b.setFixedHeight(28)
+                caja = QWidget(); hb = QHBoxLayout(caja); hb.setContentsMargins(8, 0, 8, 0)
+                hb.addWidget(b); hb.addStretch()
+                tb.setCellWidget(r, 10, caja)
             else:
                 tb.removeCellWidget(r, 10)
 

@@ -171,6 +171,27 @@ def prueba_binance(semilla, auto=False):
             assert len(abiertos) == sum(1 for v in st["sleeves"].values() if v["pos"]), (k, "stops huérfanos")
             avisados += AV.nuevos(SV.eventos_operaciones("."), vistos)
         assert any("ajuste entre velas" in m for m in logs), "nunca movió un stop entre velas"
+        import app_data as A_
+        # stop ejecutado por Binance a mitad de hora: el control de 10 minutos lo anota sin esperar a la hora
+        abiertas = [kk for kk, v in st["sleeves"].items() if v["pos"]]
+        if abiertas:
+            kk = abiertas[-1]
+            p = dict(st["sleeves"][kk]["pos"])
+            o = fake.orders[p["stop_id"]]
+            clock["t"] += 60000
+            fake._fill(o["sym"], o["side"], o["q"], o["ps"], o["stop"]); o["status"] = "closed"
+            n_logs = len(logs)
+            clock["t"] += 600000
+            L.ajustar_stops(br, st)
+            assert st["sleeves"][kk]["pos"] is None, "el control de 10 minutos no anotó el stop ejecutado"
+            assert any("ejecutó el stop" in m for m in logs[n_logs:])
+            for a_, sym_ in K.SYMBOLS.items():  # el bot y Binance vuelven a coincidir
+                for lado in ("long", "short"):
+                    q_bot = sum(v["pos"]["q"] for k_, v in st["sleeves"].items()
+                                if k_.startswith(a_ + "_") and v["pos"] and v["pos"]["side"] == lado)
+                    assert abs(q_bot - fake.pos.get((sym_, lado), 0)) < 1e-6, (a_, lado)
+            ops_ = A_.operaciones(".")
+            assert any(abs(x["salida"] - o["stop"]) / o["stop"] < 0.01 for x in ops_[-3:] + ops_[:3]), "no quedó la operación"
         # botón "Cerrar ahora": cierra solo esa posición y cancela solo su stop
         abiertas = [kk for kk, v in st["sleeves"].items() if v["pos"]]
         if abiertas:

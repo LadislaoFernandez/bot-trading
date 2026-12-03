@@ -223,31 +223,8 @@ def step_live(br, st):
             vela_txt = t("{a} a {b}", a=f"{datetime.fromtimestamp(D['T'][i] / 1000):%H:%M}",
                          b=f"{datetime.fromtimestamp(D['T'][i] / 1000 + 3600):%H:%M}")
 
-        # 1) ¿Binance ejecutó algún stop desde la última revisión?
-        for lado in ("long", "short"):
-            claves = [k for k, v in st["sleeves"].items() if k.startswith(asset + "_") and v["pos"] and v["pos"]["side"] == lado]
-            esperado = sum(st["sleeves"][k]["pos"]["q"] for k in claves)
-            hay = reales.get((sym, lado), 0.0)
-            if not claves or hay >= esperado * 0.999:
-                continue
-            desde = st.get("ultima_revision_ms", ahora - 3 * 3600 * 1000)
-            ts = [t for t in br.trades_desde(sym, desde) if (t.get("info", {}).get("positionSide") == LADO_POS[lado])
-                  and t.get("side") == ("sell" if lado == "long" else "buy")]
-            faltante = esperado - hay
-            # se cerraron primero los stops más cercanos al precio
-            for k in sorted(claves, key=lambda k: abs(st["sleeves"][k]["pos"]["stop"] - prices[asset])):
-                if faltante <= 1e-12:
-                    break
-                p = st["sleeves"][k]["pos"]
-                px = (sum(float(t["price"]) * float(t["amount"]) for t in ts) / sum(float(t["amount"]) for t in ts)) if ts else p["stop"]
-                tr = _registrar_cierre(k, p, px, p["q"], p["q"] * px * K.FEE_TAKER, ahora, "stop")
-                st["sleeves"][k]["equity"] += tr["pnl"]
-                tr["capital"] = st["sleeves"][k]["equity"]
-                st["sleeves"][k]["pos"] = None; st["sleeves"][k]["pending"] = None
-                faltante -= p["q"]
-                PT.log(t("{k}: Binance ejecutó el stop de la {l} a {p} ({r} USDT).", k=k, l=PT.lado(p["side"]),
-                         p=PT._pr(px), r=num(tr["pnl"], 2, True)))
-                _guardar_trade(k, tr)
+        # 1) ¿Binance ejecutó algún stop desde la última revisión? (normalmente ya lo anotó el control de 10 minutos)
+        detectar_stops(br, st, asset, reales, prices[asset], ahora)
 
         st.setdefault("atr", {})[asset] = D["ATR"][i]  # para los ajustes del stop entre velas
         if not nueva:
@@ -379,6 +356,41 @@ def step_live(br, st):
     return total, prices
 
 
+def detectar_stops(br, st, asset, reales, precio, ahora):
+    """Anota las posiciones de esa moneda que Binance ya cerró por stop (la cantidad real en Binance es menor que la
+    del bot). Lo usan la revisión de cada hora y el control de cada 10 minutos, así la app no muestra posiciones que
+    ya no existen. Devuelve cuántas anotó."""
+    sym = K.SYMBOLS[asset]
+    anotadas = 0
+    for lado in ("long", "short"):
+        claves = [k for k, v in st["sleeves"].items() if k.startswith(asset + "_") and v["pos"] and v["pos"]["side"] == lado]
+        esperado = sum(st["sleeves"][k]["pos"]["q"] for k in claves)
+        hay = reales.get((sym, lado), 0.0)
+        if not claves or hay >= esperado * 0.999:
+            continue
+        desde = max(st.get("ultima_revision_ms", ahora - 3 * 3600 * 1000), st.get("control_stops_ms", 0))
+        ts = [t_ for t_ in br.trades_desde(sym, desde) if (t_.get("info", {}).get("positionSide") == LADO_POS[lado])
+              and t_.get("side") == ("sell" if lado == "long" else "buy")]
+        faltante = esperado - hay
+        # se cerraron primero los stops más cercanos al precio
+        for k in sorted(claves, key=lambda k: abs(st["sleeves"][k]["pos"]["stop"] - precio)):
+            if faltante <= 1e-12:
+                break
+            p = st["sleeves"][k]["pos"]
+            px = (sum(float(x["price"]) * float(x["amount"]) for x in ts) / sum(float(x["amount"]) for x in ts)) if ts else p["stop"]
+            cuando = max((int(x.get("timestamp") or 0) for x in ts), default=0) or ahora
+            tr = _registrar_cierre(k, p, px, p["q"], p["q"] * px * K.FEE_TAKER, cuando, "stop")
+            st["sleeves"][k]["equity"] += tr["pnl"]
+            tr["capital"] = st["sleeves"][k]["equity"]
+            st["sleeves"][k]["pos"] = None; st["sleeves"][k]["pending"] = None
+            faltante -= p["q"]
+            anotadas += 1
+            PT.log(t("{k}: Binance ejecutó el stop de la {l} a {p} ({r} USDT).", k=k, l=PT.lado(p["side"]),
+                     p=PT._pr(px), r=num(tr["pnl"], 2, True)))
+            _guardar_trade(k, tr)
+    return anotadas
+
+
 def ajustar_stops(br, st):
     """Cada 10 minutos entre cierres de vela: sube (o baja, en ventas) los stops en Binance con las reglas de siempre.
     Primero pone el stop nuevo y después cancela el viejo, así la posición nunca queda sin stop. No toca las
@@ -391,6 +403,15 @@ def ajustar_stops(br, st):
             bid, ask = br.libro(K.SYMBOLS[asset])
             precios[asset] = (bid + ask) / 2
         return precios[asset]
+
+    # primero, anotar los stops que Binance ya ejecutó (así la app deja de mostrar esas posiciones enseguida)
+    ahora, anotadas = int(time.time() * 1000), 0
+    for asset in K.SYMBOLS:
+        if any(k.startswith(asset + "_") and v["pos"] for k, v in st["sleeves"].items()):
+            anotadas += detectar_stops(br, st, asset, reales, precio_de(asset), ahora)
+    st["control_stops_ms"] = ahora
+    if anotadas:
+        PT.save_state(st)
 
     def mover(k, p, nuevo):
         asset = k.split("_", 1)[0]

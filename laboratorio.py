@@ -723,9 +723,36 @@ def correr(minutos, semilla=None, Ds=None, log=print):
     return nuevas
 
 
-def solo_compartir(log=print):
-    """Sin búsqueda: intercambia con los otros bots y examina las que llegan (lo lanza el servidor al actualizarse)."""
+def _pendientes(catalogo):
+    """Las del catálogo que este bot todavía no examinó (ni tiene una de la misma familia)."""
+    ya = _firmas_existentes()
+    familias = {str(d.get("_familia")) for d in _propias()}
+    out = []
+    for e in catalogo:
+        try:
+            f, e2 = validar_compartida(e)
+        except ValueError:
+            continue
+        if f not in ya and e2["familia"] not in familias:
+            out.append(e)
+    return out
+
+
+def solo_compartir(log=print, intercambio=None):
+    """Sin búsqueda: intercambia con los otros bots y examina las que llegan. Lo lanza el servidor cada hora: si no
+    llegó nada nuevo, solo publica las propias y termina (sin bajar velas ni tocar el estado del laboratorio)."""
     global CORTE
+    enviar = [_para_compartir(d) for d in _propias()]
+    try:
+        catalogo = (intercambio or intercambiar)([e for e in enviar if e["corte"] and e["desde"]])
+    except Exception as e:  # p. ej. el servidor central apagado: se reintenta en la próxima vuelta
+        _estado(error_compartir=f"{type(e).__name__}: {e}"[:300])
+        log(f"catálogo compartido: {type(e).__name__}: {e}")
+        return []
+    if not _pendientes(catalogo):
+        _estado(compartido=time.time(), error_compartir=None)
+        log(f"catálogo compartido: {len(catalogo)} estrategias, nada nuevo para examinar")
+        return []
     inicio = time.time()
     previo = _estado()  # para no correr la fecha de la búsqueda semanal
     _estado(corriendo=True, pid=os.getpid(), inicio=inicio, latido=inicio, mensaje="compartiendo con otros bots")
@@ -737,10 +764,10 @@ def solo_compartir(log=print):
     try:
         Ds = {a: R.completar(E.prepare(velas(a, sym, log), K.BAR_MS, K.HTF_MS)) for a, sym in K.SYMBOLS.items()}
         CORTE = CORTE or _corte_dinamico(Ds)
-        nuevas = compartir(Ds, log)
+        nuevas = compartir(Ds, log, intercambio=lambda env: catalogo)
         revisar_observacion(Ds, log)
         cambios.update(compartido=time.time(), error_compartir=None)
-    except Exception as e:  # p. ej. el servidor central todavía no se actualizó: el servidor reintenta en una hora
+    except Exception as e:
         cambios["error_compartir"] = f"{type(e).__name__}: {e}"[:300]
         log(f"catálogo compartido: {cambios['error_compartir']}")
     finally:

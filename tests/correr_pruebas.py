@@ -530,6 +530,14 @@ def prueba_laboratorio():
         assert x["validacion"]["prueba"]["desde"] == L.CORTE
     assert L.firma(floja["regla"]) in json.load(open(L.PROBADAS))  # la que no aprobó queda anotada
     assert not L.compartir(Ds, log=lambda m: None, intercambio=lambda env: list(hub.values()))  # no repite ni reexamina
+    # vuelta horaria sin nada nuevo: termina sin bajar velas ni marcar el laboratorio como ocupado
+    velas_antes, L.velas = L.velas, lambda *a, **k: (_ for _ in ()).throw(AssertionError("bajó velas sin necesidad"))
+    try:
+        assert L.solo_compartir(log=lambda m: None, intercambio=lambda env: list(hub.values())) == []
+        assert not L._estado().get("corriendo") and L._estado().get("compartido")
+    finally:
+        L.velas = velas_antes
+    assert len(L._pendientes(list(hub.values()))) == 0
     os.chdir(d)
     raiz_antes = catalogo.RAIZ
     try:

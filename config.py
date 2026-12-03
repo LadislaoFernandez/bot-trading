@@ -38,9 +38,14 @@ OBSOLETOS = ["ver_estado.bat", "verificar_backtest.bat", "actualizar_app.bat"]  
 LIMITE_PERDIDA = 0.25         # si la cuenta del bot cae 25 % desde su capital inicial, deja de abrir operaciones
 
 # ------------------------------------------------------------------ versiones de la aplicación
-VERSION = "1.41"
+VERSION = "1.42"
 REPO = "LadislaoFernandez/bot-trading"  # de acá salen las actualizaciones (GitHub Releases)
 HISTORIAL_VERSIONES = [
+    ("1.42", "03/12/2026", [
+        "Laboratorio compartido: el intercambio con los otros bots se repite cada hora (antes, después del primero, "
+        "esperaba a la búsqueda semanal). Así también llegan las estrategias de los bots que se actualizaron o "
+        "encontraron algo después. Si no hay nada nuevo, termina en segundos sin ocupar el laboratorio.",
+    ]),
     ("1.41", "03/12/2026", [
         "Laboratorio compartido: los bots se pasan entre sí las estrategias que encuentra cada uno. Cada bot vuelve a "
         "tomarle el examen a las que llegan con sus propios datos y solo muestra las que lo aprueban.",

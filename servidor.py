@@ -45,6 +45,7 @@ CONFIG = "servidor_config.json"
 CERT, CLAVE = "servidor.crt", "servidor.key"
 PREFIJO_CODIGO = "BOT1-"
 API_VERSION = 1
+CADA_COMPARTIR = 3600  # cada cuánto intercambia estrategias del laboratorio con los otros bots (segundos)
 
 
 # ------------------------------------------------------------------ configuración del servidor
@@ -211,12 +212,12 @@ class Servicio:
                     self.lab.tick()
                 except Exception as e:
                     PT.log(f"Laboratorio: {e}")
-            if prox_compartir and time.time() >= prox_compartir:
-                prox_compartir = time.time() + 3600  # si no se pudo (el central todavía no se actualizó), en una hora
+            if time.time() >= prox_compartir:
+                # cada hora: así recibe también lo que publican los bots que se actualizan o encuentran algo después
+                # (si no llegó nada nuevo, el intercambio termina enseguida sin bajar velas)
+                prox_compartir = time.time() + CADA_COMPARTIR
                 try:
-                    if self.lab.estado().get("compartido"):
-                        prox_compartir = None  # ya intercambió: desde ahora lo hace con cada búsqueda semanal
-                    elif self.lab.ajustes().get("activo") and not self.lab.corriendo():
+                    if self.lab.ajustes().get("activo") and not self.lab.corriendo():
                         self.lab.lanzar_compartir()
                 except Exception as e:
                     PT.log(f"Laboratorio: {e}")

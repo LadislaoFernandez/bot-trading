@@ -172,7 +172,7 @@ def prueba_binance(semilla, auto=False):
             avisados += AV.nuevos(SV.eventos_operaciones("."), vistos)
         assert any("ajuste entre velas" in m for m in logs), "nunca movió un stop entre velas"
         import app_data as A_
-        # stop ejecutado por Binance a mitad de hora: el control de 10 minutos lo anota sin esperar a la hora
+        # stop ejecutado por Binance a mitad de hora: el control de cada 10 segundos lo anota enseguida
         abiertas = [kk for kk, v in st["sleeves"].items() if v["pos"]]
         if abiertas:
             kk = abiertas[-1]
@@ -181,9 +181,10 @@ def prueba_binance(semilla, auto=False):
             clock["t"] += 60000
             fake._fill(o["sym"], o["side"], o["q"], o["ps"], o["stop"]); o["status"] = "closed"
             n_logs = len(logs)
-            clock["t"] += 600000
-            L.ajustar_stops(br, st)
-            assert st["sleeves"][kk]["pos"] is None, "el control de 10 minutos no anotó el stop ejecutado"
+            clock["t"] += 10000
+            assert L.controlar_posiciones(br, st) == 1
+            assert st["sleeves"][kk]["pos"] is None, "el control de posiciones no anotó el stop ejecutado"
+            assert L.controlar_posiciones(br, st) == 0  # ya coincide: no anota de nuevo
             assert any("ejecutó el stop" in m for m in logs[n_logs:])
             for a_, sym_ in K.SYMBOLS.items():  # el bot y Binance vuelven a coincidir
                 for lado in ("long", "short"):
@@ -308,7 +309,7 @@ def prueba_stop_10min():
         assert st["sleeves"]["BTC_BREAKOUT"]["pos"] is None, "el stop movido a 101 se tocó con el mínimo de 100,9"
         assert 100.5 < st["sleeves"]["BTC_BREAKOUT"]["equity"] < 101.1, st["sleeves"]["BTC_BREAKOUT"]["equity"]
         assert st["sleeves"]["ETH_TL"]["pos"] is not None  # el máximo de 100,2 no llega al stop de 102
-        assert st["control_5m"]["BTC"] == h0 + 900000
+        assert st["control_5m"]["BTC"] == h0 + 660000  # velas de 1 minuto: hasta el final de la última revisada
     finally:
         PT.log, PT.append_csv = log, csv
 

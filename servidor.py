@@ -184,7 +184,7 @@ class Servicio:
         threading.Thread(target=self._push, daemon=True).start()
 
     def _push(self):
-        """Cada 15 segundos: si hubo aperturas o cierres nuevos, avisa al celular por Firebase (push)."""
+        """Cada 5 segundos: si hubo aperturas o cierres nuevos, avisa al celular por Firebase (push)."""
         import push
         fb, error_previo = None, None
         while not self.salir.is_set():
@@ -195,10 +195,10 @@ class Servicio:
                 error_previo = None
             except Exception as e:
                 msg = f"{type(e).__name__}: {e}"[:300]
-                if msg != error_previo:  # no llena el registro con el mismo error cada 15 segundos
+                if msg != error_previo:  # no llena el registro con el mismo error cada 5 segundos
                     PT.log(f"Avisos al celular: {msg}")
                 error_previo, fb = msg, None
-            self.salir.wait(15)
+            self.salir.wait(5)
 
     def _tareas(self):
         """Cada 5 minutos: laboratorio semanal. Cada 2 minutos: busca actualizaciones (y las instala si está activado)."""

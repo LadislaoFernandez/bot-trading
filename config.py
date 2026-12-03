@@ -38,9 +38,14 @@ OBSOLETOS = ["ver_estado.bat", "verificar_backtest.bat", "actualizar_app.bat"]  
 LIMITE_PERDIDA = 0.25         # si la cuenta del bot cae 25 % desde su capital inicial, deja de abrir operaciones
 
 # ------------------------------------------------------------------ versiones de la aplicación
-VERSION = "1.37"
+VERSION = "1.38"
 REPO = "LadislaoFernandez/bot-trading"  # de acá salen las actualizaciones (GitHub Releases)
 HISTORIAL_VERSIONES = [
+    ("1.38", "03/12/2026", [
+        "El bot compara sus posiciones con las de Binance cada 10 segundos: si un stop se ejecutó, lo anota enseguida "
+        "(la app deja de mostrar la posición y el aviso llega casi en el momento). Los avisos al celular salen cada 5 "
+        "segundos. Mover los stops sigue siendo cada 10 minutos y las entradas, a la hora en punto.",
+    ]),
     ("1.37", "03/12/2026", [
         "Cuando Binance ejecuta un stop, el bot lo anota en el control de cada 10 minutos (antes esperaba a la revisión "
         "de la hora). La app deja de mostrar posiciones que ya no existen en Binance, el aviso del cierre llega enseguida "

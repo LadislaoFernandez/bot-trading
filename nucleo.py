@@ -132,7 +132,7 @@ class Bot:
         def correr():
             st = PT.load_state()
             if modo == "simulado":
-                PT.run_loop(st, stop, None, wake, ajuste=PT.ajustar_stops); return
+                PT.run_loop(st, stop, None, wake, ajuste=PT.ajustar_stops, control=PT.controlar_simulado); return
             cred = CL.cargar(modo)
             if not cred:
                 PT.STATUS.update(estado="detenido",
@@ -153,7 +153,8 @@ class Bot:
                 PT.log((t("No se pudo conectar a Binance ({m}):", m=t(K.NOMBRE_MODO[modo])) + f" {e}")[:300])
                 return
             self.broker = br
-            PT.run_loop(st, stop, None, wake, paso=LV.step_live, cliente=br, ajuste=LV.ajustar_stops)
+            PT.run_loop(st, stop, None, wake, paso=LV.step_live, cliente=br, ajuste=LV.ajustar_stops,
+                        control=LV.controlar_posiciones)
 
         self.thread = threading.Thread(target=correr, daemon=True)
         self.thread.start()

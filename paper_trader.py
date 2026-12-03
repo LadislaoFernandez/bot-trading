@@ -398,16 +398,16 @@ def step(ex, st):
 
 
 def revisar_stops_5m(ex, st):
-    """Modo simulado: con las velas de 5 minutos desde el último control, cierra las posiciones cuyo stop (ya movido
-    por los ajustes de 10 minutos) fue tocado, como lo haría Binance."""
+    """Modo simulado: con las velas de 1 minuto desde el último control, cierra las posiciones cuyo stop (ya movido
+    por los ajustes de 10 minutos) fue tocado, como lo haría Binance. (El nombre quedó de cuando usaba velas de 5.)"""
     ahora = now_ms()
     for asset, sym in K.SYMBOLS.items():
         claves = [k for k, v in st["sleeves"].items() if k.startswith(asset + "_") and v["pos"]]
         desde = st.setdefault("control_5m", {}).get(asset) or ((st["last_bar"].get(asset) or 0) + K.BAR_MS)
         if not claves:
-            st["control_5m"][asset] = ahora // 300000 * 300000
+            st["control_5m"][asset] = ahora // 60000 * 60000
             continue
-        velas = [r for r in fetch_recent(ex, sym, "5m", 30) if r[0] >= desde and r[0] + 300000 <= ahora]
+        velas = [r for r in fetch_recent(ex, sym, "1m", 180) if r[0] >= desde and r[0] + 60000 <= ahora]
         for r in velas:
             _t, o, h, l, _c = r[:5]
             for k in claves:
@@ -429,7 +429,7 @@ def revisar_stops_5m(ex, st):
                     sumar_ordenes(st, dict(ordenes=sl.ordenes, comision=sl.comisiones))
                     ss.update(equity=sl.equity, pos=None, pending=None)
         if velas:
-            st["control_5m"][asset] = velas[-1][0] + 300000
+            st["control_5m"][asset] = velas[-1][0] + 60000
 
 
 def cerrar_simulada(ex, st, key):
@@ -481,6 +481,18 @@ def mover_stops(st, precio_de, mover):
     return movidos
 
 
+def controlar_simulado(ex, st):
+    """Modo simulado, cada pocos segundos: cierra las posiciones que tocaron el stop en el último minuto cerrado."""
+    if not any(v["pos"] for v in st["sleeves"].values()):
+        return 0
+    antes = sum(1 for v in st["sleeves"].values() if v["pos"])
+    revisar_stops_5m(ex, st)
+    cerradas = antes - sum(1 for v in st["sleeves"].values() if v["pos"])
+    if cerradas:
+        save_state(st)
+    return cerradas
+
+
 def ajustar_stops(ex, st):
     """Modo simulado: revisa los stops tocados en las velas de 5 minutos y después los ajusta con el último precio."""
     revisar_stops_5m(ex, st)
@@ -515,11 +527,12 @@ def show(st, prices=None, total=None):
 STATUS = {"estado": "detenido", "inicio": None, "ultima_revision": None, "proxima_revision": None, "ultimo_error": None}
 
 
-def run_loop(st, stop_event=None, on_update=None, wake_event=None, paso=None, cliente=None, ajuste=None):
+def run_loop(st, stop_event=None, on_update=None, wake_event=None, paso=None, cliente=None, ajuste=None, control=None):
     """Loop principal. stop_event detiene el bot; wake_event fuerza una revisión inmediata.
     paso/cliente: en modo demo o real, la función de un paso en vivo y la conexión a Binance.
-    ajuste: función (cliente, st) que ajusta los stops cada 10 minutos entre cierres de vela."""
-    from engine import CADA_AJUSTE_STOP
+    ajuste: función (cliente, st) que ajusta los stops cada 10 minutos entre cierres de vela.
+    control: función (cliente, st) que cada pocos segundos anota las posiciones que ya cerró un stop."""
+    from engine import CADA_AJUSTE_STOP, CADA_CONTROL_POSICIONES
     import threading
     stop_event = stop_event or threading.Event()
     wake_event = wake_event or threading.Event()
@@ -549,7 +562,19 @@ def run_loop(st, stop_event=None, on_update=None, wake_event=None, paso=None, cl
         wake_event.clear()
         deadline = time.time() + wait
         prox_ajuste = (time.time() // CADA_AJUSTE_STOP + 1) * CADA_AJUSTE_STOP + 20
+        prox_control, error_control = time.time() + CADA_CONTROL_POSICIONES, None
         while not stop_event.is_set() and not wake_event.is_set() and time.time() < deadline:
+            if ok and control and time.time() >= prox_control:
+                prox_control = time.time() + CADA_CONTROL_POSICIONES
+                try:
+                    if control(ex, st) and on_update:
+                        on_update(st, None, None)
+                    error_control = None
+                except Exception as e:
+                    msg = f"{type(e).__name__}: {e}"[:200]
+                    if msg != error_control:  # no llena el registro con el mismo error cada pocos segundos
+                        log(t("No se pudo controlar las posiciones con Binance ({e}); se reintenta enseguida.", e=msg))
+                    error_control = msg
             if ok and ajuste and time.time() >= prox_ajuste:
                 prox_ajuste += CADA_AJUSTE_STOP
                 if prox_ajuste - CADA_AJUSTE_STOP < deadline - 120:  # el de la hora en punto lo hace la revisión
@@ -559,7 +584,7 @@ def run_loop(st, stop_event=None, on_update=None, wake_event=None, paso=None, cl
                             on_update(st, None, None)
                     except Exception as e:
                         log(t("No se pudo ajustar los stops ({e}); se reintenta en 10 minutos.", e=f"{type(e).__name__}: {e}"[:200]))
-            stop_event.wait(min(1.0, max(0.0, min(deadline, prox_ajuste) - time.time())))
+            stop_event.wait(min(1.0, max(0.0, min(deadline, prox_ajuste, prox_control if control else deadline) - time.time())))
         if wake_event.is_set() and not stop_event.is_set():
             log(t("Revisión manual pedida desde la aplicación."))
     STATUS.update(estado="detenido", proxima_revision=None)

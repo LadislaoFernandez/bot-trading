@@ -980,4 +980,5 @@ EN = {
     '¿Cerrar ya la posición de {n} a precio de mercado? Hoy va {r}. El bot sigue funcionando y puede volver a entrar con la próxima señal.': 'Close the {n} position now at market price? It is at {r} right now. The bot keeps running and may enter again on the next signal.',
     'Posición cerrada: {r} USDT.': 'Position closed: {r} USDT.',
     'Esa posición ya no está abierta.': 'That position is no longer open.',
+    'No se pudo controlar las posiciones con Binance ({e}); se reintenta enseguida.': 'Could not check the positions with Binance ({e}); retrying shortly.',
 }

@@ -330,6 +330,7 @@ def asegurar_ganancia(S, p, cierre, atr):
 
 
 CADA_AJUSTE_STOP = 600  # segundos: entre cierres de vela, el stop se revisa cada 10 minutos
+CADA_CONTROL_POSICIONES = 10  # segundos: cada cuánto el bot compara sus posiciones con las de Binance (stops ejecutados)
 MOVIMIENTO_MINIMO_STOP = 0.001  # cambios menores al 0,1 % del precio de entrada no se mandan a Binance
 
 

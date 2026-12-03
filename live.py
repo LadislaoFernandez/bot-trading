@@ -391,6 +391,31 @@ def detectar_stops(br, st, asset, reales, precio, ahora):
     return anotadas
 
 
+def controlar_posiciones(br, st):
+    """Cada pocos segundos: compara las posiciones del bot con las de Binance y anota enseguida las que ya cerró un
+    stop, así la app y los avisos reflejan lo que pasó casi en el momento. Solo consulta las posiciones (una
+    consulta liviana); si alguna no coincide, busca a qué precio se ejecutó."""
+    monedas = [a for a in K.SYMBOLS if any(k.startswith(a + "_") and v["pos"] for k, v in st["sleeves"].items())]
+    if not monedas:
+        return 0
+    ahora = int(time.time() * 1000)
+    reales = br.posiciones([K.SYMBOLS[a] for a in monedas])
+    anotadas = 0
+    for a in monedas:
+        sym = K.SYMBOLS[a]
+        for lado in ("long", "short"):
+            esperado = sum(v["pos"]["q"] for k, v in st["sleeves"].items()
+                           if k.startswith(a + "_") and v["pos"] and v["pos"]["side"] == lado)
+            if esperado and reales.get((sym, lado), 0.0) < esperado * 0.999:
+                bid, ask = br.libro(sym)
+                anotadas += detectar_stops(br, st, a, reales, (bid + ask) / 2, ahora)
+                break
+    st["control_stops_ms"] = ahora
+    if anotadas:
+        PT.save_state(st)
+    return anotadas
+
+
 def ajustar_stops(br, st):
     """Cada 10 minutos entre cierres de vela: sube (o baja, en ventas) los stops en Binance con las reglas de siempre.
     Primero pone el stop nuevo y después cancela el viejo, así la posición nunca queda sin stop. No toca las

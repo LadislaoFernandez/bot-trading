@@ -38,9 +38,16 @@ OBSOLETOS = ["ver_estado.bat", "verificar_backtest.bat", "actualizar_app.bat"]  
 LIMITE_PERDIDA = 0.25         # si la cuenta del bot cae 25 % desde su capital inicial, deja de abrir operaciones
 
 # ------------------------------------------------------------------ versiones de la aplicación
-VERSION = "1.39"
+VERSION = "1.40"
 REPO = "LadislaoFernandez/bot-trading"  # de acá salen las actualizaciones (GitHub Releases)
 HISTORIAL_VERSIONES = [
+    ("1.40", "03/12/2026", [
+        "Seguridad del servidor: como mucho 32 conexiones a la vez (las que sobran se cierran al instante, para que una "
+        "avalancha de pedidos no afecte al bot), y en el firewall del sistema un límite por IP de 20 conexiones abiertas "
+        "y 10 nuevas por segundo.",
+        "El puerto 22 (SSH) queda cerrado y se activan las actualizaciones automáticas de seguridad de Ubuntu. Se aplica "
+        "solo al instalarse esta versión, también en los servidores de otros usuarios.",
+    ]),
     ("1.39", "03/12/2026", [
         "App de Windows: el botón \"Cerrar ahora\" de Posiciones se ve completo (antes salía cortado y estirado a lo "
         "ancho de la tabla).",

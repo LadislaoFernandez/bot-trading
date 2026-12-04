@@ -137,6 +137,15 @@ def prueba_binance(semilla, auto=False):
     fake = FakeBinance({"BTC/USDT:USDT": ROWS, "SOL/USDT:USDT": rows2}, clock,
                        {"BTC/USDT:USDT": (100, 0.001), "SOL/USDT:USDT": (5, 0.01)})
     br = object.__new__(L.Broker); br.ex = fake; br.modo = "demo"; br.preparado = set()
+    # en demo, velas y precios salen del mercado real (pub); a la cuenta demo (ex) solo van las órdenes
+    class _Pub:
+        fetch_ohlcv = lambda self, sym, tf, limit=None: [[0, 1, 2, 0.5, 1.5, 9]]
+        fetch_order_book = lambda self, sym, n=5: {"bids": [[99.0, 1]], "asks": [[101.0, 1]]}
+    class _Demo:
+        def __getattr__(self, n):
+            raise AssertionError(f"usó el mercado demo para {n}")
+    b2 = object.__new__(L.Broker); b2.ex, b2.pub = _Demo(), _Pub()
+    assert b2.velas("BTC/USDT:USDT") == [[0, 1, 2, 0.5, 1.5]] and b2.precio("BTC/USDT:USDT") == 100.0
     t_real, s_real = time.time, time.sleep
     time.time = lambda: clock["t"] / 1000
     time.sleep = lambda s: clock.__setitem__("t", clock["t"] + s * 1000)
@@ -156,11 +165,10 @@ def prueba_binance(semilla, auto=False):
             clock["t"] = ROWS[k][0] + 20000
             L.step_live(br, st)
             clock["t"] += 600000  # ajuste de 10 minutos entre velas: mueve stops en Binance sin dejar huérfanos
-            libro = br.libro
             cierre = {"BTC/USDT:USDT": ROWS[k][4], "SOL/USDT:USDT": rows2[k][4]}  # precio a mitad de la vela
-            br.libro = lambda sym: (cierre[sym] * 0.9999, cierre[sym] * 1.0001)
+            br.precio = lambda sym: cierre[sym]
             L.ajustar_stops(br, st)
-            br.libro = libro
+            del br.precio
             for a, sym in K.SYMBOLS.items():
                 for lado in ("long", "short"):
                     q_bot = sum(v["pos"]["q"] for kk, v in st["sleeves"].items()

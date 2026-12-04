@@ -35,6 +35,9 @@ class Broker:
             else:
                 self.ex.set_sandbox_mode(True)
         self.ex.load_markets()
+        # el mercado demo de Binance tiene muy poco volumen y a veces pega tirones absurdos (p. ej. BTC a 40.000 un
+        # instante): las decisiones y los precios salen siempre del mercado real; a la cuenta demo solo van las órdenes
+        self.pub = ccxt.binanceusdm({"enableRateLimit": True}) if modo == "demo" else None
         self.preparado = set()
 
     # ---------- cuenta
@@ -91,8 +94,17 @@ class Broker:
         ob = self.ex.fetch_order_book(sym, 5)
         return float(ob["bids"][0][0]), float(ob["asks"][0][0])
 
+    def _datos(self):
+        """De dónde salen velas y precios: siempre el mercado real (en demo, el público; en real, la misma cuenta)."""
+        return getattr(self, "pub", None) or self.ex
+
     def velas(self, sym, n=1500):
-        return [r[:5] for r in self.ex.fetch_ohlcv(sym, K.TIMEFRAME, limit=n)]
+        return [r[:5] for r in self._datos().fetch_ohlcv(sym, K.TIMEFRAME, limit=n)]
+
+    def precio(self, sym):
+        """Precio del mercado real (punto medio del libro), para decidir y mostrar. Las órdenes usan libro()."""
+        ob = self._datos().fetch_order_book(sym, 5)
+        return (float(ob["bids"][0][0]) + float(ob["asks"][0][0])) / 2
 
     def posiciones(self, symbols):
         out = {}
@@ -217,8 +229,7 @@ def step_live(br, st):
         activas = act[asset]
         i = D["n"] - 1
         nueva = st["last_bar"].get(asset) is None or D["T"][i] > st["last_bar"][asset]
-        bid, ask = br.libro(sym)
-        prices[asset] = (bid + ask) / 2
+        prices[asset] = br.precio(sym)
         if nueva:
             vela_txt = t("{a} a {b}", a=f"{datetime.fromtimestamp(D['T'][i] / 1000):%H:%M}",
                          b=f"{datetime.fromtimestamp(D['T'][i] / 1000 + 3600):%H:%M}")
@@ -407,8 +418,7 @@ def controlar_posiciones(br, st):
             esperado = sum(v["pos"]["q"] for k, v in st["sleeves"].items()
                            if k.startswith(a + "_") and v["pos"] and v["pos"]["side"] == lado)
             if esperado and reales.get((sym, lado), 0.0) < esperado * 0.999:
-                bid, ask = br.libro(sym)
-                anotadas += detectar_stops(br, st, a, reales, (bid + ask) / 2, ahora)
+                anotadas += detectar_stops(br, st, a, reales, br.precio(sym), ahora)
                 break
     st["control_stops_ms"] = ahora
     if anotadas:
@@ -425,8 +435,7 @@ def ajustar_stops(br, st):
 
     def precio_de(asset):
         if asset not in precios:
-            bid, ask = br.libro(K.SYMBOLS[asset])
-            precios[asset] = (bid + ask) / 2
+            precios[asset] = br.precio(K.SYMBOLS[asset])
         return precios[asset]
 
     # primero, anotar los stops que Binance ya ejecutó (así la app deja de mostrar esas posiciones enseguida)

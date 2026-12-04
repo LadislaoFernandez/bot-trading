@@ -603,6 +603,22 @@ def prueba_reparto():
     act, asig = auto.plan(st, None)
     import config as K_
     assert st["auto"]["dentro"] == ["BREAKOUT", "TL", "CRUCE"] and len(asig) == 3 * len(K_.SYMBOLS), (st["auto"]["dentro"], asig)
+    # una parte que quedó afuera por el mínimo vuelve en la revisión de la hora siguiente, sin esperar al otro día
+    from datetime import datetime as _dt
+    req = {"BTC": 60.0}
+    minimo2 = lambda k, a: req.get(a, 3)
+    st = {"sleeves": {}, "libre": 200.0, "capital_inicial": 200.0, "aportes": 0.0,
+          "auto": {"dentro": ["BREAKOUT", "TL"], "conocidas": ["BREAKOUT", "TL", "CRUCE"], "racha": {}}}
+    auto.base = lambda: ["BREAKOUT", "TL"]
+    auto.revisar = lambda *a, **k: False
+    h1 = _dt(2026, 12, 4, 1)
+    act, asig = auto.plan(st, None, minimo2, ahora=h1)
+    assert st["auto"]["afuera"] == ["BTC_BREAKOUT"], st["auto"]
+    act, asig = auto.plan(st, None, minimo2, ahora=h1.replace(hour=2))  # sigue sin llegar: no toca nada
+    assert st["auto"]["afuera"] == ["BTC_BREAKOUT"]
+    req["BTC"] = 45.0  # BTC se calmó
+    act, asig = auto.plan(st, None, minimo2, ahora=h1.replace(hour=3))
+    assert not st["auto"]["afuera"] and len(asig) == 2 * len(K_.SYMBOLS) and "BREAKOUT" in act["BTC"], (st["auto"], act)
     importlib.reload(auto)
     print("7) reparto en partes iguales y revisión: respeta el mínimo de Binance y juzga solo con 2 años de historial")
 

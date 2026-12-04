@@ -780,6 +780,7 @@ EN = {
     'Ninguna estrategia base pasa la revisión mensual: todo el capital queda sin asignar hasta que alguna vuelva.': 'No base strategy passes the monthly check: all the capital stays unassigned until one comes back.',
     'Piloto automático: revisión mensual hecha. En uso: {e}.': 'Autopilot: monthly check done. In use: {e}.',
     'Piloto automático: reequilibrio diario, {d} en {n} partes de {m} cada una.': 'Autopilot: daily rebalance, {d} in {n} parts of {m} each.',
+    'Piloto automático: {p} ya llega al mínimo de Binance y vuelve a tener monto.': 'Autopilot: {p} now reaches the Binance minimum and gets an amount again.',
     'Piloto automático: todo el capital queda sin asignar.': 'Autopilot: all the capital stays unassigned.',
     '{e} deja de recibir dinero': '{e} stops receiving money',
     'Perdió plata en los últimos 12 meses en {n} revisiones mensuales seguidas. El piloto deja de darle dinero; sus posiciones abiertas se manejan hasta cerrarse. Vuelve sola si pasa la revisión {n} meses seguidos.': 'It lost money over the last 12 months in {n} monthly checks in a row. The autopilot stops giving it money; its open positions are managed until they close. It comes back by itself if it passes the check {n} months in a row.',

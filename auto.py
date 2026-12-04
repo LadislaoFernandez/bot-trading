@@ -120,14 +120,21 @@ def plan(st, historial, minimo=None, log=None, reduccion=0.0, ahora=None):
     total = max(0.0, sum(v["equity"] for v in st["sleeves"].values()) + st.get("libre", 0.0) - reduccion)
     firma = [ahora.strftime("%Y-%m-%d"), list(dentro), round(reduccion, 2),
              round((st.get("capital_inicial") or 0) + st.get("aportes", 0.0), 2)]
-    if au.get("firma") != firma or revisado or not au.get("asig") and dentro:
-        partes = [f"{a}_{s}" for a in K.SYMBOLS for s in dentro]
+    partes = [f"{a}_{s}" for a in K.SYMBOLS for s in dentro]
+    vuelven = []
+    if au.get("firma") == firma and not revisado and au.get("afuera") and minimo:
+        # cada hora: una parte que quedó afuera por el mínimo de Binance y ahora ya llega vuelve sin esperar al otro día
+        vuelven = [k for k in au["afuera"] if k in partes and k not in repartir(total, partes, minimo)[1]]
+    if au.get("firma") != firma or revisado or not au.get("asig") and dentro or vuelven:
         asig, afuera = repartir(total, partes, minimo)
         au.update(firma=firma, asig=asig, afuera=afuera, reequilibrio_hora=ahora.timestamp(), total=round(total, 2))
         if log:
             txt = (t("Piloto automático: reequilibrio diario, {d} en {n} partes de {m} cada una.", d=num(total),
                      n=len(asig), m=num(next(iter(asig.values())))) if asig else
                    t("Piloto automático: todo el capital queda sin asignar."))
+            if vuelven:
+                txt = t("Piloto automático: {p} ya llega al mínimo de Binance y vuelve a tener monto.",
+                        p=", ".join(vuelven)) + " " + txt
             if afuera:
                 txt += " " + t("Sin monto por el mínimo de Binance: {p}.", p=", ".join(afuera))
             log(txt)

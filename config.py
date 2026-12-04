@@ -38,9 +38,14 @@ OBSOLETOS = ["ver_estado.bat", "verificar_backtest.bat", "actualizar_app.bat"]  
 LIMITE_PERDIDA = 0.25         # si la cuenta del bot cae 25 % desde su capital inicial, deja de abrir operaciones
 
 # ------------------------------------------------------------------ versiones de la aplicación
-VERSION = "1.43"
+VERSION = "1.44"
 REPO = "LadislaoFernandez/bot-trading"  # de acá salen las actualizaciones (GitHub Releases)
 HISTORIAL_VERSIONES = [
+    ("1.44", "04/12/2026", [
+        "Piloto automático: una parte que quedó sin monto por el mínimo de Binance (por ejemplo, Breakout en BTC cuando "
+        "BTC se mueve mucho) se revisa en cada cierre de hora y vuelve a tener monto apenas llega, sin esperar al "
+        "reparto del día siguiente. Las partes con una posición abierta ajustan su monto recién al cerrarla.",
+    ]),
     ("1.43", "03/12/2026", [
         "Los avisos del laboratorio indican bien dónde está: en Configuración, sección Laboratorio de estrategias "
         "(antes decían Estrategias y la flecha no se veía en Android).",

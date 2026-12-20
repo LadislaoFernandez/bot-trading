@@ -1,0 +1,3 @@
+BTCUSDT velas 61080 métricas (horas) 44270 financiamiento 7578 desde 1577836800000 hasta 1797721200000
+ETHUSDT velas 61080 métricas (horas) 44270 financiamiento 7578 desde 1577836800000 hasta 1797721200000
+SOLUSDT velas 54785 métricas (horas) 44270 financiamiento 6883 desde 1600066800000 hasta 1797721200000

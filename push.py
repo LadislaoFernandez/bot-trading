@@ -20,6 +20,8 @@ ARCH_TOKENS = "push_tokens.json"
 ARCH_VISTOS = "push_vistos.json"
 CANAL = "operaciones"  # canal de notificaciones que crea la app de Android
 RELAY_POR_HORA = 120  # avisos por hora que acepta el intermediario de cada servidor
+# desde esta versión la app arma ella misma la notificación (expandible, con el texto completo): el aviso va como datos
+VERSION_EXPANDIBLE = "1.46"
 _lock = threading.Lock()
 _fb_relay = None
 
@@ -108,15 +110,23 @@ class Firebase:
         self._token, self._vence = r["access_token"], time.time() + int(r.get("expires_in", 3600))
         return self._token
 
-    def enviar(self, token, titulo, cuerpo, etiqueta=None):
-        """Manda una notificación. Devuelve "ok", "invalido" (el token ya no sirve) o el error."""
-        msg = {"message": {"token": token,
-                           "notification": {"title": titulo, "body": cuerpo},
-                           "android": {"priority": "high",
-                                       "notification": {"channel_id": CANAL, "tag": etiqueta or None,
-                                                        "default_sound": True}}}}
-        if not etiqueta:
-            msg["message"]["android"]["notification"].pop("tag")
+    def enviar(self, token, titulo, cuerpo, etiqueta=None, datos=False):
+        """Manda una notificación. Devuelve "ok", "invalido" (el token ya no sirve) o el error.
+        datos=True: va como mensaje de datos y la app la muestra expandible (apps desde VERSION_EXPANDIBLE); si no, la
+        muestra Android sola, en una línea (apps anteriores, que no saben armarla)."""
+        if datos:
+            d = {"titulo": titulo, "cuerpo": cuerpo}
+            if etiqueta:
+                d["etiqueta"] = etiqueta
+            msg = {"message": {"token": token, "data": d, "android": {"priority": "high"}}}
+        else:
+            msg = {"message": {"token": token,
+                               "notification": {"title": titulo, "body": cuerpo},
+                               "android": {"priority": "high",
+                                           "notification": {"channel_id": CANAL, "tag": etiqueta or None,
+                                                            "default_sound": True}}}}
+            if not etiqueta:
+                msg["message"]["android"]["notification"].pop("tag")
         req = urllib.request.Request(
             f"https://fcm.googleapis.com/v1/projects/{self.proyecto}/messages:send",
             data=json.dumps(msg).encode(), headers={"Authorization": "Bearer " + self._acceso(),
@@ -137,7 +147,7 @@ class Relay:
     def __init__(self, info):
         self.url, self.huella = info["url"].rstrip("/"), info["huella"].lower()
 
-    def enviar(self, token, titulo, cuerpo, etiqueta=None):
+    def enviar(self, token, titulo, cuerpo, etiqueta=None, datos=False):
         import hashlib
         import http.client
         import ssl
@@ -150,7 +160,8 @@ class Relay:
             con.connect()
             if hashlib.sha256(con.sock.getpeercert(binary_form=True)).hexdigest() != self.huella:
                 return "el intermediario no tiene el certificado esperado"
-            cuerpo_json = json.dumps({"token": token, "titulo": titulo, "cuerpo": cuerpo, "etiqueta": etiqueta})
+            cuerpo_json = json.dumps({"token": token, "titulo": titulo, "cuerpo": cuerpo, "etiqueta": etiqueta,
+                                      "datos": bool(datos)})
             con.request("POST", "/api/relay", body=cuerpo_json, headers={"Content-Type": "application/json"})
             r = con.getresponse()
             d = json.loads(r.read() or b"{}")
@@ -198,14 +209,20 @@ def relay_enviar(d):
     et = d.get("etiqueta")
     et = et[:60] if isinstance(et, str) else None
     _fb_relay = _fb_relay or Firebase()
-    return _fb_relay.enviar(tk, ti, cu, et)
+    return _fb_relay.enviar(tk, ti, cu, et, datos=d.get("datos") is True)
+
+
+def expandible(version_app):
+    """True si esa versión de la app arma ella misma las notificaciones (con el texto completo)."""
+    import avisos as AV
+    return bool(version_app) and not AV.version_nueva(VERSION_EXPANDIBLE, version_app)
 
 
 def enviar_a_todos(fb, titulo, cuerpo, etiqueta=None):
     """Manda a todos los celulares registrados; borra los tokens que ya no sirven. Devuelve (enviados, errores)."""
     ok, errores = 0, []
-    for tk in list(tokens()):
-        r = fb.enviar(tk, titulo, cuerpo, etiqueta)
+    for tk, d in list(tokens().items()):
+        r = fb.enviar(tk, titulo, cuerpo, etiqueta, datos=expandible(d.get("version")))
         if r == "ok":
             ok += 1
         elif r == "invalido":
@@ -234,7 +251,7 @@ def ciclo(fb, eventos, nombre_modo, version_servidor, log=print):
         if AV.version_nueva(version_servidor, d.get("version")) and d.get("avisada") != version_servidor:
             r = fb.enviar(token, f"Hay una versión nueva de la app ({version_servidor})",
                           "Tocá para abrir la app: se actualiza sola. Tus datos y el código se conservan.",
-                          etiqueta="version")
+                          etiqueta="version", datos=expandible(d.get("version")))
             if r == "invalido":
                 quitar(token)
             elif r == "ok":

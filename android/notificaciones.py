@@ -54,9 +54,11 @@ def notificar(id_, titulo, cuerpo):
     b.setContentText(JString(cuerpo))
     b.setStyle(BigText().bigText(JString(cuerpo)))
     b.setAutoCancel(True)
+    b.setOnlyAlertOnce(True)
     intent = act.getPackageManager().getLaunchIntentForPackage(act.getPackageName())
     b.setContentIntent(PendingIntent.getActivity(act, 0, intent, 0x04000000 | 0x08000000))  # IMMUTABLE | UPDATE
-    _nm().notify(zlib.crc32(id_.encode("utf-8")) & 0x7FFFFFFF, b.build())
+    # mismo número que AvisosPush.java (etiqueta de hasta 60 letras): el mismo aviso no aparece dos veces
+    _nm().notify(zlib.crc32(id_[:60].encode("utf-8")) & 0x7FFFFFFF, b.build())
 
 
 class _AlTerminar(PythonJavaClass):

@@ -24,9 +24,12 @@ android.enable_androidx = True
 # avisos push con Firebase Cloud Messaging (como Instagram): la configuración del proyecto va como recursos de Android
 # (res_firebase/values/firebase.xml lo arma el workflow desde google-services.json)
 android.gradle_dependencies = com.google.firebase:firebase-messaging:23.4.1
+android.add_src = java_src
 android.add_resources = res_firebase/values/firebase.xml:values/firebase.xml
 android.meta_data = com.google.firebase.messaging.default_notification_channel_id=operaciones
 p4a.branch = v2024.01.21
+# avisos expandibles: servicio propio de Firebase (java_src) y el gancho que lo declara en el manifiesto
+p4a.hook = hook_manifest.py
 
 [buildozer]
 log_level = 2

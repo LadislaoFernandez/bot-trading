@@ -38,9 +38,13 @@ OBSOLETOS = ["ver_estado.bat", "verificar_backtest.bat", "actualizar_app.bat"]  
 LIMITE_PERDIDA = 0.25         # si la cuenta del bot cae 25 % desde su capital inicial, deja de abrir operaciones
 
 # ------------------------------------------------------------------ versiones de la aplicación
-VERSION = "1.45"
+VERSION = "1.46"
 REPO = "LadislaoFernandez/bot-trading"  # de acá salen las actualizaciones (GitHub Releases)
 HISTORIAL_VERSIONES = [
+    ("1.46", "20/12/2026", [
+        "Avisos de Android con el texto completo: la notificación se expande deslizándola hacia abajo (o con la "
+        "flechita), también con la app cerrada. Antes se veía una sola línea cortada.",
+    ]),
     ("1.45", "04/12/2026", [
         "Modo demo: el bot decide con las velas y los precios del mercado real y solo manda las órdenes a la cuenta "
         "demo. El mercado demo de Binance tiene muy poco volumen y a veces pega tirones absurdos (por ejemplo, BTC a "

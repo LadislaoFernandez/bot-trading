@@ -240,8 +240,9 @@ def prueba_binance(semilla, auto=False):
         import push as PU
 
         class FbFalso:
-            def __init__(self): self.enviados = []
-            def enviar(self, token, titulo, cuerpo, etiqueta=None):
+            def __init__(self): self.enviados, self.datos = [], {}
+            def enviar(self, token, titulo, cuerpo, etiqueta=None, datos=False):
+                self.datos[token] = datos
                 self.enviados.append((token, titulo)); return "invalido" if token == "viejo" else "ok"
         fb = FbFalso()
         PU.registrar("cel", "1.12"); PU.registrar("viejo", "1.12")
@@ -251,6 +252,28 @@ def prueba_binance(semilla, auto=False):
         assert "viejo" not in PU.tokens()  # el token que ya no sirve se borra
         PU.ciclo(fb, SV.eventos_operaciones("."), "Demo", "1.13")
         assert len([x for x in fb.enviados if x[0] == "cel"]) == 1  # la versión se avisa una sola vez
+        # la app nueva recibe el aviso como datos (lo arma expandible); la vieja, como notificación común
+        PU.registrar("nuevo", PU.VERSION_EXPANDIBLE)
+        PU.ciclo(fb, SV.eventos_operaciones("."), "Demo", "9.9")
+        assert fb.datos.get("nuevo") is True and fb.datos.get("cel") is False, fb.datos
+        assert PU.expandible("1.50") and not PU.expandible("1.45") and not PU.expandible(None)
+        PU.quitar("nuevo")
+        # lo que se le manda a Google: como datos (sin "notification") o como notificación común
+        import urllib.request as _ur
+        envios, urlopen_real = [], _ur.urlopen
+
+        class _Resp:
+            def read(self): return b"{}"
+        _ur.urlopen = lambda req, timeout=None: (envios.append(json.loads(req.data)), _Resp())[1]
+        try:
+            f2 = object.__new__(PU.Firebase); f2.proyecto, f2._token, f2._vence = "p", "tk", time.time() + 9999
+            assert f2.enviar("t", "Título", "Cuerpo largo", "a|ETH", datos=True) == "ok"
+            assert f2.enviar("t", "Título", "Cuerpo largo", "a|ETH") == "ok"
+        finally:
+            _ur.urlopen = urlopen_real
+        m1, m2 = envios[0]["message"], envios[1]["message"]
+        assert "notification" not in m1 and m1["data"] == {"titulo": "Título", "cuerpo": "Cuerpo largo", "etiqueta": "a|ETH"}
+        assert m1["android"]["priority"] == "high" and m2["notification"]["body"] == "Cuerpo largo"
         txt = "\n".join(logs)
         print(f"3) Binance falso (semilla {semilla}{', modo automático' if auto else ''}): {txt.count('abrió')} aperturas, "
               f"{txt.count('Binance ejecutó el stop')} stops ejecutados, cerrar todo cerró {n}; todo coincide; "

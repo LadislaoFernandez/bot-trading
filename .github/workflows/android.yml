@@ -117,6 +117,9 @@ jobs:
           signer=$(ls -d ~/.buildozer/android/platform/android-sdk/build-tools/*/ | tail -1)
           "$signer/aapt" dump xmltree android/bin/*release*.apk AndroidManifest.xml | grep -q "com.google.firebase.messaging.FirebaseMessagingService"
           "$signer/aapt" dump resources android/bin/*release*.apk | grep -q "string/google_app_id"
+          # avisos expandibles: el servicio propio está declarado con el filtro de Firebase y su clase está en el APK
+          "$signer/aapt" dump xmltree android/bin/*release*.apk AndroidManifest.xml | grep -A6 "AvisosPush" | grep -q "com.google.firebase.MESSAGING_EVENT"
+          unzip -p android/bin/*release*.apk 'classes*.dex' | grep -aq "Lio/github/ladislaofernandez/botcontrol/AvisosPush;"
           unzip -l android/bin/*release*.apk | grep -c "dex" 
       - name: Revisar la firma del APK
         run: |

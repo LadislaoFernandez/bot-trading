@@ -1,0 +1,26 @@
+# Baja velas, interés abierto, posicionamiento y financiamiento de BTC, ETH y SOL y los guarda en la
+# rama "datos-rebote" (para simular estrategias sin depender de la red del entorno de desarrollo).
+name: Datos para simular rebotes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  datos:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Bajar datos
+        run: mkdir -p datos_rebote && python herramientas/datos_rebote.py datos_rebote | tee datos_rebote/registro.txt
+      - name: Guardar en la rama datos-rebote
+        run: |
+          cd datos_rebote
+          git init -q && git checkout -q -b datos-rebote && git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "datos $GITHUB_RUN_ID"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" datos-rebote
